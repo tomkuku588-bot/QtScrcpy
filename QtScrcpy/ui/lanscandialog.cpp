@@ -28,6 +28,7 @@ LanScanDialog::LanScanDialog(QWidget *parent) : QDialog(parent)
     connect(m_mdnsTimer, &QTimer::timeout, this, &LanScanDialog::refreshMdns);
 
     connect(&m_mdnsAdb, &qsc::AdbProcess::adbProcessResult, this, &LanScanDialog::onMdnsResult);
+    connect(&m_devicesAdb, &qsc::AdbProcess::adbProcessResult, this, &LanScanDialog::onDevicesResult);
     connect(&m_connectAdb, &qsc::AdbProcess::adbProcessResult, this, &LanScanDialog::onConnectResult);
     connect(&m_pairAdb, &qsc::AdbProcess::adbProcessResult, this, &LanScanDialog::onPairResult);
     connect(m_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *) { updateButtons(); });
@@ -69,7 +70,7 @@ void LanScanDialog::initUi()
     m_timeoutSpin = new QSpinBox(this);
     m_timeoutSpin->setRange(100, 5000);
     m_timeoutSpin->setSingleStep(100);
-    m_timeoutSpin->setValue(500);
+    m_timeoutSpin->setValue(1000);
     row2->addWidget(m_timeoutSpin);
     row2->addWidget(new QLabel(tr("Concurrency:"), this));
     m_concurrencySpin = new QSpinBox(this);
@@ -148,6 +149,7 @@ void LanScanDialog::detectSubnets()
     const QString prev = m_subnetBox->currentText();
     m_subnetBox->clear();
     QStringList seen;
+    int wirelessIdx = -1;
     const QList<QNetworkInterface> interfaces = QNetworkInterface::allInterfaces();
     for (const QNetworkInterface &iface : interfaces) {
         QNetworkInterface::InterfaceFlags flags = iface.flags();
@@ -155,6 +157,14 @@ void LanScanDialog::detectSubnets()
             || (flags & QNetworkInterface::IsLoopBack)) {
             continue;
         }
+        // prefer the Wi-Fi/WLAN interface as the default scan subnet
+        const QString ifname = iface.humanReadableName();
+        const bool wireless = ifname.contains("WLAN", Qt::CaseInsensitive)
+            || ifname.contains("Wi-Fi", Qt::CaseInsensitive)
+            || ifname.contains("WiFi", Qt::CaseInsensitive)
+            || ifname.contains("Wireless", Qt::CaseInsensitive)
+            || ifname.contains(QStringLiteral("无线"))
+            || iface.name().startsWith("wl", Qt::CaseInsensitive);
         const QList<QNetworkAddressEntry> entries = iface.addressEntries();
         for (const QNetworkAddressEntry &entry : entries) {
             const QHostAddress ip = entry.ip();
@@ -176,16 +186,22 @@ void LanScanDialog::detectSubnets()
                 continue;
             }
             seen << cidr;
-            m_subnetBox->addItem(cidr + "  (" + iface.humanReadableName() + ")", cidr);
+            m_subnetBox->addItem(cidr + "  (" + ifname + ")", cidr);
+            if (wireless && wirelessIdx < 0) {
+                wirelessIdx = m_subnetBox->count() - 1;
+            }
         }
     }
-    if (!prev.isEmpty()) {
-        int idx = m_subnetBox->findText(prev);
-        if (idx >= 0) {
-            m_subnetBox->setCurrentIndex(idx);
-        } else {
-            m_subnetBox->setEditText(prev);
-        }
+    // keep the user's previous choice if still present, otherwise default to
+    // the WLAN/Wi-Fi subnet, falling back to the first entry
+    int target = prev.isEmpty() ? -1 : m_subnetBox->findText(prev);
+    if (target < 0) {
+        target = wirelessIdx;
+    }
+    if (target >= 0) {
+        m_subnetBox->setCurrentIndex(target);
+    } else if (!prev.isEmpty()) {
+        m_subnetBox->setEditText(prev);
     }
 }
 
@@ -238,33 +254,56 @@ void LanScanDialog::startScan()
     m_hostIdx = 0;
     m_scanned = 0;
     m_found = 0;
-    m_progress->setRange(0, m_hosts.size());
+    m_retryHosts.clear();
+    m_retried = false;
+    m_total = m_hosts.size();
+    m_progress->setRange(0, m_total);
     m_progress->setValue(0);
     m_scanning = true;
 
-    const int lanes = qMin(m_concurrencySpin->value(), m_hosts.size());
-    for (int i = 0; i < lanes; ++i) {
-        ScanLane *lane = new ScanLane();
-        lane->socket = new QTcpSocket(this);
-        lane->timer = new QTimer(this);
-        lane->timer->setSingleShot(true);
-        lane->timer->setInterval(m_timeoutSpin->value());
-        connect(lane->socket, &QTcpSocket::connected, this, [this, lane]() { laneResult(lane, true); });
-        connect(lane->socket, &QTcpSocket::errorOccurred, this, [this, lane](QAbstractSocket::SocketError) {
-            laneResult(lane, false);
-        });
-        connect(lane->timer, &QTimer::timeout, this, [this, lane]() {
-            lane->socket->abort();
-            laneResult(lane, false);
-        });
-        m_lanes.append(lane);
-        launchLane(lane);
-    }
-
+    // Activate mdns polling and seed already-connected devices BEFORE launching
+    // probes: on some networks connectToHost() fails synchronously and drains
+    // the whole scan reentrantly (calling stopScan) before startScan() returns,
+    // so every bit of setup must be complete before the first probe runs.
     m_mdnsActive = true;
     m_mdnsErrorShown = false;
     refreshMdns();
     m_mdnsTimer->start();
+    if (!m_devicesAdb.isRuning()) {
+        m_devicesAdb.execute("", QStringList() << "devices");
+    }
+
+    const int lanes = qMin(m_concurrencySpin->value(), m_hosts.size());
+    for (int i = 0; i < lanes; ++i) {
+        ScanLane *lane = new ScanLane(this);
+        lane->socket = new QTcpSocket(lane);
+        lane->timer = new QTimer(lane);
+        lane->timer->setSingleShot(true);
+        lane->timer->setInterval(m_timeoutSpin->value());
+        connect(lane->socket, &QTcpSocket::connected, this, [this, lane]() { laneResult(lane, true, false); });
+        connect(lane->socket, &QTcpSocket::errorOccurred, this, [this, lane](QAbstractSocket::SocketError err) {
+            // connection refused means the host is alive with the port closed,
+            // no need to retry; other errors (timeout/unreachable) get one retry
+            laneResult(lane, false, err != QAbstractSocket::ConnectionRefusedError);
+        });
+        // single callback path: laneResult() aborts the socket itself after
+        // clearing current, so a synchronous error from abort() is ignored
+        connect(lane->timer, &QTimer::timeout, this, [this, lane]() { laneResult(lane, false, true); });
+        m_lanes.append(lane);
+    }
+    // Defer the kickoff to the event loop so startScan() finishes setup before
+    // any probe callback can run. Snapshot the lanes: a synchronous completion
+    // may clear m_lanes mid-loop, the snapshot keeps the pointers valid (they
+    // are only deleteLater'd) and the m_scanning guard stops the loop.
+    QTimer::singleShot(0, this, [this]() {
+        const QVector<ScanLane *> snapshot = m_lanes;
+        for (ScanLane *lane : snapshot) {
+            if (!m_scanning) {
+                break;
+            }
+            launchLane(lane);
+        }
+    });
 
     updateButtons();
     updateScanProgress();
@@ -281,21 +320,43 @@ void LanScanDialog::launchLane(ScanLane *lane)
                 return;
             }
         }
+        // first pass done: retry failed hosts once (wifi power-save devices
+        // often miss the first ARP/TCP probe)
+        if (!m_retryHosts.isEmpty()) {
+            m_hosts = m_retryHosts;
+            m_retryHosts.clear();
+            m_retried = true;
+            m_hostIdx = 0;
+            m_total += m_hosts.size();
+            m_progress->setRange(0, m_total);
+            const QVector<ScanLane *> idleSnapshot = m_lanes;
+            for (ScanLane *idle : idleSnapshot) {
+                if (!m_scanning) {
+                    break;
+                }
+                if (idle->current.isEmpty()) {
+                    launchLane(idle);
+                }
+            }
+            return;
+        }
         stopScan(true);
         return;
     }
     lane->current = m_hosts.at(m_hostIdx++);
-    lane->socket->abort();
+    // socket is idle here: fresh, or aborted by laneResult()/stopScan()
     lane->socket->connectToHost(lane->current, m_scanPort);
     lane->timer->start();
 }
 
-void LanScanDialog::laneResult(ScanLane *lane, bool open)
+void LanScanDialog::laneResult(ScanLane *lane, bool open, bool retryable)
 {
     if (lane->current.isEmpty()) {
         return;
     }
     const QString ip = lane->current;
+    // clear before abort(): abort() may synchronously emit errorOccurred and
+    // the reentrant call must be ignored
     lane->current.clear();
     lane->timer->stop();
     lane->socket->abort();
@@ -305,6 +366,8 @@ void LanScanDialog::laneResult(ScanLane *lane, bool open)
         if (addCandidate(addr, "", tr("Scan"), false) >= 0) {
             ++m_found;
         }
+    } else if (retryable && !m_retried) {
+        m_retryHosts << ip;
     }
     updateScanProgress();
     launchLane(lane);
@@ -318,12 +381,16 @@ void LanScanDialog::stopScan(bool finished)
         lane->timer->disconnect(this);
         lane->socket->disconnect(this);
         lane->socket->abort();
-        lane->socket->deleteLater();
-        lane->timer->deleteLater();
-        delete lane;
+        // deferred destruction: stopScan() can be reached from inside a lane's
+        // signal handler, the lane must outlive the unwinding stack frames
+        lane->deleteLater();
     }
     m_lanes.clear();
     if (finished) {
+        // auto stop: end the mdns polling too, with one final refresh
+        m_mdnsActive = false;
+        m_mdnsTimer->stop();
+        refreshMdns();
         m_summaryLabel->setText(tr("Scan done: %1 hosts scanned, %2 found.").arg(m_scanned).arg(m_found));
     }
     updateButtons();
@@ -365,6 +432,34 @@ void LanScanDialog::onMdnsResult(qsc::AdbProcess::ADB_EXEC_RESULT result)
         const QString addr = match.captured(3);
         if (addCandidate(addr, name, "mDNS", pairing) >= 0) {
             ++m_found;
+        }
+    }
+    updateScanProgress();
+    // final refresh after auto-stop may add devices: keep the summary in sync
+    if (!m_scanning && !m_mdnsActive && m_total > 0) {
+        m_summaryLabel->setText(tr("Scan done: %1 hosts scanned, %2 found.").arg(m_scanned).arg(m_found));
+    }
+}
+
+void LanScanDialog::onDevicesResult(qsc::AdbProcess::ADB_EXEC_RESULT result)
+{
+    if (result != qsc::AdbProcess::AER_SUCCESS_EXEC) {
+        return;
+    }
+    const QString out = m_devicesAdb.getStdOut();
+    // wifi devices already connected through adb: ip:port followed by "device"
+    QRegularExpression re("(\\d{1,3}(?:\\.\\d{1,3}){3}:\\d+)\\s+device");
+    QRegularExpressionMatchIterator it = re.globalMatch(out);
+    while (it.hasNext()) {
+        const QString addr = it.next().captured(1);
+        int row = addCandidate(addr, "", "ADB", false);
+        if (row >= 0) {
+            ++m_found;
+        } else {
+            row = m_addrRow.value(addr, -1);
+        }
+        if (row >= 0) {
+            setRowStatus(row, tr("Connected"), 1);
         }
     }
     updateScanProgress();
@@ -585,6 +680,6 @@ void LanScanDialog::updateScanProgress()
 {
     m_progress->setValue(m_scanned);
     if (m_scanning) {
-        m_summaryLabel->setText(tr("Scanning: %1/%2, found %3").arg(m_scanned).arg(m_hosts.size()).arg(m_found));
+        m_summaryLabel->setText(tr("Scanning: %1/%2, found %3").arg(m_scanned).arg(m_total).arg(m_found));
     }
 }

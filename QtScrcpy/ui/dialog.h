@@ -27,6 +27,8 @@ class QCheckBox;
 class QGroupBox;
 class QPushButton;
 class QSpinBox;
+class BatchToolDialog;
+class LanScanDialog;
 class Dialog : public QWidget
 {
     Q_OBJECT
@@ -81,6 +83,9 @@ private slots:
 
     void on_videoSourceBox_currentIndexChanged(int index);
     void on_refreshCameraBtn_clicked();
+
+    void on_batchToolBtn_clicked();
+    void on_lanScanBtn_clicked();
 
     void showIpEditMenu(const QPoint &pos);
 
@@ -149,6 +154,8 @@ private:
     quint32 m_prevBitRate = 2000000;
     int m_prevMaxSizeIndex = 0;
     QPointer<PresetConfigDialog> m_presetDialog;
+    QPointer<BatchToolDialog> m_batchDialog;
+    QPointer<LanScanDialog> m_lanScanDialog;
 };
 
 #endif // DIALOG_H

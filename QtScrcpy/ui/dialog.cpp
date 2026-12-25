@@ -34,6 +34,8 @@
 #include "dialog.h"
 #include "ui_dialog.h"
 #include "videoform.h"
+#include "batchtooldialog.h"
+#include "lanscandialog.h"
 #include "../groupcontroller/groupcontroller.h"
 
 #ifdef Q_OS_WIN32
@@ -1720,6 +1722,42 @@ void Dialog::on_codecModeBox_currentIndexChanged(int index)
 
     ui->bitRateEdit->blockSignals(false);
     ui->bitRateBox->blockSignals(false);
+}
+
+void Dialog::on_batchToolBtn_clicked()
+{
+    if (!m_batchDialog) {
+        m_batchDialog = new BatchToolDialog(this);
+    }
+    m_batchDialog->show();
+    m_batchDialog->raise();
+    m_batchDialog->activateWindow();
+}
+
+void Dialog::on_lanScanBtn_clicked()
+{
+    if (!m_lanScanDialog) {
+        m_lanScanDialog = new LanScanDialog(this);
+        connect(m_lanScanDialog.data(), &LanScanDialog::deviceConnected, this, [this](const QString &addr) {
+            const QString ip = addr.section(':', 0, 0);
+            const QString port = addr.section(':', 1, 1);
+            if (!ip.isEmpty()) {
+                saveIpHistory(ip);
+            }
+            if (!port.isEmpty()) {
+                savePortHistory(port);
+            }
+            outLog("wifi device connected: " + addr, false);
+            on_updateDevice_clicked();
+        });
+        connect(m_lanScanDialog.data(), &LanScanDialog::addressChosen, this, [this](const QString &ip, const QString &port) {
+            ui->deviceIpEdt->setEditText(ip);
+            ui->devicePortEdt->setEditText(port);
+        });
+    }
+    m_lanScanDialog->show();
+    m_lanScanDialog->raise();
+    m_lanScanDialog->activateWindow();
 }
 
 void Dialog::on_presetConfigBtn_clicked()

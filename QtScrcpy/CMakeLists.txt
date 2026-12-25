@@ -186,6 +186,10 @@ set(QC_UI_SOURCES
     ui/encoderpreset.cpp
     ui/presetconfigdialog.h
     ui/presetconfigdialog.cpp
+    ui/batchtooldialog.h
+    ui/batchtooldialog.cpp
+    ui/lanscandialog.h
+    ui/lanscandialog.cpp
     render/qyuvopenglwidget.h
     render/qyuvopenglwidget.cpp
 )

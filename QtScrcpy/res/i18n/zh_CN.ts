@@ -489,6 +489,14 @@
         <translation>精简模式</translation>
     </message>
     <message>
+        <source>Batch Tools</source>
+        <translation>批量工具</translation>
+    </message>
+    <message>
+        <source>Scan LAN</source>
+        <translation>扫描局域网</translation>
+    </message>
+    <message>
         <source>WIFI Connect</source>
         <translatorcomment>一键WIFI连接</translatorcomment>
         <translation>一键WIFI连接</translation>
@@ -675,6 +683,324 @@
     <message>
         <source>Encoder Settings...</source>
         <translation>编码器设置...</translation>
+    </message>
+</context>
+<context>
+    <name>BatchToolDialog</name>
+    <message>
+        <source>Batch Tools</source>
+        <translation>批量工具</translation>
+    </message>
+    <message>
+        <source>Devices</source>
+        <translation>设备</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>全选</translation>
+    </message>
+    <message>
+        <source>Clear Selection</source>
+        <translation>取消勾选</translation>
+    </message>
+    <message>
+        <source>Files (drag &amp;&amp; drop supported)</source>
+        <translation>文件（支持拖拽添加）</translation>
+    </message>
+    <message>
+        <source>Add Files...</source>
+        <translation>添加文件...</translation>
+    </message>
+    <message>
+        <source>Add Folder...</source>
+        <translation>添加文件夹...</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清空</translation>
+    </message>
+    <message>
+        <source>Push target directory:</source>
+        <translation>推送目标目录：</translation>
+    </message>
+    <message>
+        <source>Install options:</source>
+        <translation>安装选项：</translation>
+    </message>
+    <message>
+        <source>-r Replace existing</source>
+        <translation>-r 覆盖安装</translation>
+    </message>
+    <message>
+        <source>-g Grant all permissions</source>
+        <translation>-g 授予全部权限</translation>
+    </message>
+    <message>
+        <source>-d Allow downgrade</source>
+        <translation>-d 允许降级</translation>
+    </message>
+    <message>
+        <source>Parallel devices:</source>
+        <translation>并发设备数：</translation>
+    </message>
+    <message>
+        <source>Push Files</source>
+        <translation>批量发送文件</translation>
+    </message>
+    <message>
+        <source>Install APKs</source>
+        <translation>批量安装APK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Select devices and files, then start.</source>
+        <translation>勾选设备并添加文件后开始。</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>设备</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>详情</translation>
+    </message>
+    <message>
+        <source>Failed to list devices: %1</source>
+        <translation>获取设备列表失败：%1</translation>
+    </message>
+    <message>
+        <source>Tasks are still running. Cancel them and close?</source>
+        <translation>任务仍在执行，取消任务并关闭？</translation>
+    </message>
+    <message>
+        <source>Select Files</source>
+        <translation>选择文件</translation>
+    </message>
+    <message>
+        <source>All Files (*)</source>
+        <translation>所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Select Folder</source>
+        <translation>选择文件夹</translation>
+    </message>
+    <message>
+        <source>No online device selected.</source>
+        <translation>未勾选任何在线设备。</translation>
+    </message>
+    <message>
+        <source>No APK files in the list.</source>
+        <translation>列表中没有 APK 文件。</translation>
+    </message>
+    <message>
+        <source>No files to send.</source>
+        <translation>没有可发送的文件。</translation>
+    </message>
+    <message>
+        <source>Push</source>
+        <translation>推送</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>安装</translation>
+    </message>
+    <message>
+        <source>Done: %1 succeeded, %2 failed</source>
+        <translation>完成：成功 %1，失败 %2</translation>
+    </message>
+    <message>
+        <source>Canceled: %1 succeeded, %2 failed, %3 canceled</source>
+        <translation>已取消：成功 %1，失败 %2，取消 %3</translation>
+    </message>
+    <message>
+        <source>Running: %1/%2, failed %3</source>
+        <translation>执行中：%1/%2，失败 %3</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>等待</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>执行中</translation>
+    </message>
+    <message>
+        <source>Success</source>
+        <translation>成功</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
+    </message>
+    <message>
+        <source>Canceled</source>
+        <translation>已取消</translation>
+    </message>
+</context>
+<context>
+    <name>LanScanDialog</name>
+    <message>
+        <source>LAN Scan</source>
+        <translation>局域网扫描</translation>
+    </message>
+    <message>
+        <source>Subnet:</source>
+        <translation>网段：</translation>
+    </message>
+    <message>
+        <source>Port:</source>
+        <translation>端口：</translation>
+    </message>
+    <message>
+        <source>Timeout (ms):</source>
+        <translation>超时（毫秒）：</translation>
+    </message>
+    <message>
+        <source>Concurrency:</source>
+        <translation>并发数：</translation>
+    </message>
+    <message>
+        <source>Start Scan</source>
+        <translation>开始扫描</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>Click Start Scan to discover devices.</source>
+        <translation>点击「开始扫描」发现设备。</translation>
+    </message>
+    <message>
+        <source>Connect Selected</source>
+        <translation>连接所选</translation>
+    </message>
+    <message>
+        <source>Connect All</source>
+        <translation>全部连接</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>配对</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>类型</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>已停止。</translation>
+    </message>
+    <message>
+        <source>Invalid subnet: %1</source>
+        <translation>网段无效：%1</translation>
+    </message>
+    <message>
+        <source>Subnet too large (more than %1 hosts). Use /22 or smaller.</source>
+        <translation>网段过大（超过 %1 台主机），请使用 /22 或更小范围。</translation>
+    </message>
+    <message>
+        <source>Scan</source>
+        <translation>扫描</translation>
+    </message>
+    <message>
+        <source>Scan done: %1 hosts scanned, %2 found.</source>
+        <translation>扫描完成：共 %1 台主机，发现 %2 个候选。</translation>
+    </message>
+    <message>
+        <source>mDNS unavailable: %1</source>
+        <translation>mDNS 不可用：%1</translation>
+    </message>
+    <message>
+        <source>Pairing</source>
+        <translation>需配对</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>可连接</translation>
+    </message>
+    <message>
+        <source>Found</source>
+        <translation>已发现</translation>
+    </message>
+    <message>
+        <source>No device selected.</source>
+        <translation>未勾选任何设备。</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>连接中...</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>已连接</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
+    </message>
+    <message>
+        <source>Select a pairing row first.</source>
+        <translation>请先选中一行「需配对」的设备。</translation>
+    </message>
+    <message>
+        <source>Pair Device</source>
+        <translation>配对设备</translation>
+    </message>
+    <message>
+        <source>Enter the 6-digit pairing code shown on the device:</source>
+        <translation>请输入设备上显示的 6 位配对码：</translation>
+    </message>
+    <message>
+        <source>Pairing...</source>
+        <translation>配对中...</translation>
+    </message>
+    <message>
+        <source>Paired</source>
+        <translation>已配对</translation>
+    </message>
+    <message>
+        <source>Scanning: %1/%2, found %3</source>
+        <translation>扫描中：%1/%2，已发现 %3</translation>
     </message>
 </context>
 </TS>

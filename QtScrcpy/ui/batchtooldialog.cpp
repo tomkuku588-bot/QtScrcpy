@@ -31,6 +31,11 @@ BatchToolDialog::BatchToolDialog(QWidget *parent) : QDialog(parent)
     initUi();
     setAcceptDrops(true);
 
+    m_lastDir = Config::getInstance().getBatchLastDir();
+    if (!m_lastDir.isEmpty() && !QFileInfo(m_lastDir).isDir()) {
+        m_lastDir.clear();
+    }
+
     connect(&m_enumAdb, &qsc::AdbProcess::adbProcessResult, this, [this](qsc::AdbProcess::ADB_EXEC_RESULT result) {
         if (result == qsc::AdbProcess::AER_SUCCESS_EXEC) {
             populateDevices(m_enumAdb.getStdOut());
@@ -322,7 +327,7 @@ QStringList BatchToolDialog::selectedSerials() const
 
 void BatchToolDialog::onAddFiles()
 {
-    QStringList paths = QFileDialog::getOpenFileNames(this, tr("Select Files"), QString(), tr("All Files (*)"));
+    QStringList paths = QFileDialog::getOpenFileNames(this, tr("Select Files"), m_lastDir, tr("All Files (*)"));
     if (!paths.isEmpty()) {
         addLocalPaths(paths);
     }
@@ -330,7 +335,7 @@ void BatchToolDialog::onAddFiles()
 
 void BatchToolDialog::onAddFolder()
 {
-    QString dir = QFileDialog::getExistingDirectory(this, tr("Select Folder"));
+    QString dir = QFileDialog::getExistingDirectory(this, tr("Select Folder"), m_lastDir);
     if (!dir.isEmpty()) {
         addLocalPaths(QStringList() << dir);
     }
@@ -364,6 +369,10 @@ void BatchToolDialog::addLocalPaths(const QStringList &paths)
         QListWidgetItem *item = new QListWidgetItem(QDir::toNativeSeparators(absPath), m_fileList);
         item->setData(Qt::UserRole, absPath);
         item->setToolTip(absPath);
+        // remember the browsed location: containing dir for files, parent dir
+        // for folders; shared by both Add dialogs and drag-drop, persisted
+        m_lastDir = info.absolutePath();
+        Config::getInstance().setBatchLastDir(m_lastDir);
     }
     updateActionButtons();
 }

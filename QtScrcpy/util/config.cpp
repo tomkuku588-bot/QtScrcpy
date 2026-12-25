@@ -95,6 +95,8 @@
 
 #define COMMON_TRAY_MESSAGE_SHOWN_KEY "TrayMessageShown"
 #define COMMON_TRAY_MESSAGE_SHOWN_DEF false
+#define COMMON_BATCH_LAST_DIR_KEY "BatchLastDir"
+#define COMMON_BATCH_LAST_DIR_DEF ""
 
 #define COMMON_SHOW_TOOLBAR_KEY "showToolbar"
 #define COMMON_SHOW_TOOLBAR_DEF true
@@ -317,6 +319,23 @@ bool Config::getTrayMessageShown()
     shown = m_userData->value(COMMON_TRAY_MESSAGE_SHOWN_KEY, COMMON_TRAY_MESSAGE_SHOWN_DEF).toBool();
     m_userData->endGroup();
     return shown;
+}
+
+void Config::setBatchLastDir(const QString &dir)
+{
+    m_userData->beginGroup(GROUP_COMMON);
+    m_userData->setValue(COMMON_BATCH_LAST_DIR_KEY, dir);
+    m_userData->endGroup();
+    m_userData->sync();
+}
+
+QString Config::getBatchLastDir()
+{
+    QString dir;
+    m_userData->beginGroup(GROUP_COMMON);
+    dir = m_userData->value(COMMON_BATCH_LAST_DIR_KEY, COMMON_BATCH_LAST_DIR_DEF).toString();
+    m_userData->endGroup();
+    return dir;
 }
 
 void Config::setRect(const QString &serial, const QRect &rc)

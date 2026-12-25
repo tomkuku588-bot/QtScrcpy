@@ -74,6 +74,8 @@ public:
     UserBootConfig getUserBootConfig();
     void setTrayMessageShown(bool shown);
     bool getTrayMessageShown();
+    void setBatchLastDir(const QString &dir);
+    QString getBatchLastDir();
 
     // user data:device
     void setNickName(const QString &serial, const QString &name);

@@ -117,6 +117,7 @@ private:
     QVector<DeviceWorker *> m_workers;
     QStringList m_installFlags;
     QString m_remoteDir;
+    QString m_lastDir; // last browsed location for Add Files/Folder dialogs
     int m_total = 0;
     int m_done = 0;
     int m_failed = 0;

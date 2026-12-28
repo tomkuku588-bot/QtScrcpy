@@ -125,6 +125,16 @@ void LanScanDialog::initUi()
     connect(m_connectAllBtn, &QPushButton::clicked, this, &LanScanDialog::onConnectAll);
     connect(m_pairBtn, &QPushButton::clicked, this, &LanScanDialog::onPair);
 
+    // consistent spacing and readable table (match batch tool polish)
+    mainLayout->setSpacing(8);
+    mainLayout->setContentsMargins(12, 12, 12, 12);
+    row1->setSpacing(8);
+    row2->setSpacing(8);
+    progressRow->setSpacing(8);
+    btnRow->setSpacing(8);
+    m_table->setAlternatingRowColors(true);
+    m_progress->setFormat("%v/%m (%p%)");
+
     updateButtons();
 }
 

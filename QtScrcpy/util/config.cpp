@@ -338,6 +338,23 @@ QString Config::getBatchLastDir()
     return dir;
 }
 
+void Config::setBatchUiValue(const QString &key, const QVariant &value)
+{
+    m_userData->beginGroup(GROUP_COMMON);
+    m_userData->setValue("BatchUi_" + key, value);
+    m_userData->endGroup();
+    m_userData->sync();
+}
+
+QVariant Config::getBatchUiValue(const QString &key, const QVariant &def)
+{
+    QVariant v;
+    m_userData->beginGroup(GROUP_COMMON);
+    v = m_userData->value("BatchUi_" + key, def);
+    m_userData->endGroup();
+    return v;
+}
+
 void Config::setRect(const QString &serial, const QRect &rc)
 {
     m_userData->beginGroup(serial);

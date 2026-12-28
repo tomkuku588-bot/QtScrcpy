@@ -76,6 +76,8 @@ public:
     bool getTrayMessageShown();
     void setBatchLastDir(const QString &dir);
     QString getBatchLastDir();
+    void setBatchUiValue(const QString &key, const QVariant &value);
+    QVariant getBatchUiValue(const QString &key, const QVariant &def = QVariant());
 
     // user data:device
     void setNickName(const QString &serial, const QString &name);

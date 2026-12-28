@@ -820,6 +820,352 @@
         <translation>没有可发送的文件。</translation>
     </message>
     <message>
+        <source>File / Target</source>
+        <translation>文件 / 目标</translation>
+    </message>
+    <message>
+        <source>NTP server (China):</source>
+        <translation>NTP 服务器（国内）：</translation>
+    </message>
+    <message>
+        <source>Set NTP</source>
+        <translation>设置 NTP</translation>
+    </message>
+    <message>
+        <source>NTP</source>
+        <translation>NTP</translation>
+    </message>
+    <message>
+        <source>No NTP server specified.</source>
+        <translation>未填写 NTP 服务器。</translation>
+    </message>
+    <message>
+        <source>No device, click Refresh</source>
+        <translation>无设备，点击刷新</translation>
+    </message>
+    <message>
+        <source>Selected %1 / %2</source>
+        <translation>已选 %1 / %2</translation>
+    </message>
+    <message>
+        <source>Re-list adb devices</source>
+        <translation>重新获取 adb 设备列表</translation>
+    </message>
+    <message>
+        <source>Check all online devices</source>
+        <translation>勾选所有在线设备</translation>
+    </message>
+    <message>
+        <source>Uncheck all devices</source>
+        <translation>取消勾选所有设备</translation>
+    </message>
+    <message>
+        <source>Push the listed files to every checked device</source>
+        <translation>将列表文件推送到所有勾选设备</translation>
+    </message>
+    <message>
+        <source>Install the listed APKs on every checked device</source>
+        <translation>在所有勾选设备上安装列表中的 APK</translation>
+    </message>
+    <message>
+        <source>Set the NTP server on every checked device</source>
+        <translation>在所有勾选设备上设置 NTP 服务器</translation>
+    </message>
+    <message>
+        <source>Cancel running and queued tasks</source>
+        <translation>取消正在执行和排队的任务</translation>
+    </message>
+    <message>
+        <source>Double-click a row to toggle its check state</source>
+        <translation>双击行可切换勾选状态</translation>
+    </message>
+    <message>
+        <source>Device Info / Export</source>
+        <translation>设备信息 / 导出</translation>
+    </message>
+    <message>
+        <source>Package name(s):</source>
+        <translation>包名：</translation>
+    </message>
+    <message>
+        <source>com.example.app (comma/space separated for multiple)</source>
+        <translation>com.example.app（多个用逗号/空格分隔）</translation>
+    </message>
+    <message>
+        <source>-k Keep data</source>
+        <translation>-k 保留数据</translation>
+    </message>
+    <message>
+        <source>Uninstall</source>
+        <translation>卸载</translation>
+    </message>
+    <message>
+        <source>Clear Data</source>
+        <translation>清数据</translation>
+    </message>
+    <message>
+        <source>Clear Cache</source>
+        <translation>清缓存</translation>
+    </message>
+    <message>
+        <source>System setting:</source>
+        <translation>系统设置项：</translation>
+    </message>
+    <message>
+        <source>Apply Setting</source>
+        <translation>应用设置</translation>
+    </message>
+    <message>
+        <source>Filter:</source>
+        <translation>过滤：</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>All devices</source>
+        <translation>全部设备</translation>
+    </message>
+    <message>
+        <source>Export CSV</source>
+        <translation>导出 CSV</translation>
+    </message>
+    <message>
+        <source>Task Detail</source>
+        <translation>任务详情</translation>
+    </message>
+    <message>
+        <source>Check all online devices (Ctrl+A in device list)</source>
+        <translation>勾选所有在线设备（设备列表内 Ctrl+A）</translation>
+    </message>
+    <message>
+        <source>Show collected device info and export CSV</source>
+        <translation>查看已采集的设备信息并导出 CSV</translation>
+    </message>
+    <message>
+        <source>Uninstall the package(s) on every checked device</source>
+        <translation>在所有勾选设备上卸载该包</translation>
+    </message>
+    <message>
+        <source>Clear app data on every checked device</source>
+        <translation>在所有勾选设备上清除应用数据</translation>
+    </message>
+    <message>
+        <source>Clear app cache on every checked device</source>
+        <translation>在所有勾选设备上清除应用缓存</translation>
+    </message>
+    <message>
+        <source>Apply the system setting on every checked device</source>
+        <translation>在所有勾选设备上应用该系统设置</translation>
+    </message>
+    <message>
+        <source>Double-click a row to view the full output</source>
+        <translation>双击行查看完整输出</translation>
+    </message>
+    <message>
+        <source>No setting key specified.</source>
+        <translation>未填写设置键。</translation>
+    </message>
+    <message>
+        <source>No package name specified.</source>
+        <translation>未填写包名。</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>About to %1 on %2 device(s):
+%3
+
+Package(s): %4
+
+This cannot be undone. Continue?</source>
+        <translation>即将对 %2 台设备执行 %1：
+%3
+
+包名：%4
+
+此操作不可撤销，继续？</translation>
+    </message>
+    <message>
+        <source>Confirm Destructive Action</source>
+        <translation>确认破坏性操作</translation>
+    </message>
+    <message>
+        <source>Battery %1%</source>
+        <translation>电量 %1%</translation>
+    </message>
+    <message>
+        <source>Pending %1</source>
+        <translation>待办 %1</translation>
+    </message>
+    <message>
+        <source>Cannot write file: %1</source>
+        <translation>无法写入文件：%1</translation>
+    </message>
+    <message>
+        <source>Exported: %1</source>
+        <translation>已导出：%1</translation>
+    </message>
+    <message>
+        <source>Custom key: choose namespace and value manually</source>
+        <translation>自定义键：下拉预设之外的 key，命名空间（global/system/secure）与值需手动填写</translation>
+    </message>
+    <message>
+        <source>NTP server</source>
+        <translation>NTP 校时服务器</translation>
+    </message>
+    <message>
+        <source>Screen timeout</source>
+        <translation>熄屏超时</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>屏幕亮度</translation>
+    </message>
+    <message>
+        <source>Window anim</source>
+        <translation>窗口动画</translation>
+    </message>
+    <message>
+        <source>Transition anim</source>
+        <translation>过渡动画</translation>
+    </message>
+    <message>
+        <source>Animator anim</source>
+        <translation>属性动画</translation>
+    </message>
+    <message>
+        <source>Stay awake</source>
+        <translation>充电常亮</translation>
+    </message>
+    <message>
+        <source>HTTP proxy</source>
+        <translation>HTTP 代理</translation>
+    </message>
+    <message>
+        <source>NTP server (China)</source>
+        <translation>网络校时服务器地址：设备联网同步时间所用的 NTP 服务器，国内推荐 ntp.aliyun.com 或 ntp.tencent.com</translation>
+    </message>
+    <message>
+        <source>Screen off timeout (ms)</source>
+        <translation>无操作后自动熄屏/锁屏的等待时间（毫秒）：60000=1分钟，600000=10分钟，1800000=30分钟</translation>
+    </message>
+    <message>
+        <source>Screen brightness (0-255)</source>
+        <translation>屏幕亮度（0-255 整数）：数值越大越亮，128 约为中等亮度</translation>
+    </message>
+    <message>
+        <source>Window animation scale</source>
+        <translation>窗口打开/关闭动画的速度倍率：1.0 正常，0.5 加快一倍，0 关闭动画</translation>
+    </message>
+    <message>
+        <source>Transition animation scale</source>
+        <translation>界面/页面切换的过渡动画倍率：1.0 正常，0.5 加快，0 关闭</translation>
+    </message>
+    <message>
+        <source>Animator duration scale</source>
+        <translation>App 内属性动画的时长倍率：1.0 正常，0.5 加快，0 关闭</translation>
+    </message>
+    <message>
+        <source>Stay awake while plugged (bitmask)</source>
+        <translation>充电时屏幕保持常亮：0 关闭，1=AC 充电，2=USB，3=AC+USB，7=再加无线充电</translation>
+    </message>
+    <message>
+        <source>HTTP proxy (host:port)</source>
+        <translation>全局 HTTP 代理（host:port）：如 127.0.0.1:8888 配合抓包工具；填 :0 可清除代理</translation>
+    </message>
+    <message>
+        <source>Foreground pkg</source>
+        <translation>前台包名</translation>
+    </message>
+    <message>
+        <source>Value:</source>
+        <translation>值：</translation>
+    </message>
+    <message>
+        <source>Recent package inputs are remembered; pick one from the drop-down</source>
+        <translation>最近用过的包名会记在这里（最多 10 条），下拉直接选；也可手动输入或用「前台包名」读取</translation>
+    </message>
+    <message>
+        <source>Read the foreground app package from the first checked device into the package box</source>
+        <translation>读取第一台勾选设备当前前台应用的包名并填入包名框，方便直接卸载/清数据/清缓存</translation>
+    </message>
+    <message>
+        <source>Check one device first to read its foreground package</source>
+        <translation>请先勾选一台设备，再读取它的前台包名</translation>
+    </message>
+    <message>
+        <source>Foreground package: %1</source>
+        <translation>前台包名：%1</translation>
+    </message>
+    <message>
+        <source>Cannot detect foreground package on %1 (launcher/lock screen?)</source>
+        <translation>未能识别 %1 的前台包名（可能停在桌面或锁屏）</translation>
+    </message>
+    <message>
+        <source>Foreground is system UI (%1); open the target app on device first</source>
+        <translation>当前前台是系统界面（%1）：请先在设备上打开目标应用，再读取前台包名</translation>
+    </message>
+    <message>
+        <source>global: device-wide, applies to all users; most general switches live here</source>
+        <translation>命名空间 global：全局设置，对所有用户生效；NTP、代理、动画倍率、充电常亮等通用开关都在这里</translation>
+    </message>
+    <message>
+        <source>system: system UI/display preferences such as brightness and screen timeout</source>
+        <translation>命名空间 system：系统显示/交互偏好，如屏幕亮度、熄屏超时</translation>
+    </message>
+    <message>
+        <source>secure: security-sensitive settings; plain adb shell is often denied</source>
+        <translation>命名空间 secure：安全敏感设置，普通 adb shell 常被系统拒绝（需更高权限）</translation>
+    </message>
+    <message>
+        <source>Device Info</source>
+        <translation>设备信息</translation>
+    </message>
+    <message>
+        <source>Serial</source>
+        <translation>序列号</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>型号</translation>
+    </message>
+    <message>
+        <source>Android</source>
+        <translation>Android</translation>
+    </message>
+    <message>
+        <source>IP</source>
+        <translation>IP</translation>
+    </message>
+    <message>
+        <source>Battery</source>
+        <translation>电量</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Export Device Info CSV</source>
+        <translation>导出设备信息 CSV</translation>
+    </message>
+    <message>
+        <source>Export Result CSV</source>
+        <translation>导出结果 CSV</translation>
+    </message>
+    <message>
+        <source>CSV (*.csv)</source>
+        <translation>CSV (*.csv)</translation>
+    </message>
+    <message>
         <source>Push</source>
         <translation>推送</translation>
     </message>

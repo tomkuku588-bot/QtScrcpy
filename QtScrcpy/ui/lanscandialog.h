@@ -7,7 +7,8 @@
 #include <QStringList>
 #include <QVector>
 
-#include "adbprocess.h"
+#include "lansession.h"
+class QLineEdit;
 
 class QComboBox;
 class QLabel;
@@ -24,7 +25,7 @@ class QTimer;
 //  1. mDNS (Android 11+ wireless debugging) via "adb mdns services"
 //  2. async TCP port scan of the local subnet (classic adb tcpip 5555)
 // Found candidates can be connected with one click ("adb connect"), pairing
-// services are handled with "adb pair <addr> <code>".
+// services receive the pairing code over standard input.
 class LanScanDialog : public QDialog
 {
     Q_OBJECT
@@ -41,46 +42,48 @@ protected:
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
+    void reject() override;
 private slots:
     void onStartStopScan();
-    void onConnectSelected();
-    void onConnectAll();
-    void onPair();
-    void onTableDoubleClicked(QTableWidgetItem *item);
+    void stop();
+    void clearResults();
+    void attachSession(LanSession *session);
 
 private:
-    // QObject so lanes can be destroyed with deleteLater(): stopScan() may be
-    // reached from inside a socket/timer signal handler, and a synchronous
-    // delete there would free the lane whose lambda is still on the stack.
-    struct ScanLane : QObject
+    enum Status
     {
-        explicit ScanLane(QObject *parent = nullptr) : QObject(parent) {}
-        QTcpSocket *socket = nullptr;
-        QTimer *timer = nullptr;
-        QString current; // ip currently being probed, empty when idle
+        Unverified,
+        Available,
+        Connected,
+        Pairing,
+        Paired,
+        Busy,
+        Failed
     };
-
+    struct Endpoint
+    {
+        QString address;
+        QString name;
+        QStringList sources;
+        bool pairing = false;
+        Status status = Unverified;
+    };
     void initUi();
+    bool confirmConnection(const QString &text);
     void detectSubnets();
     void startScan();
-    void stopScan(bool finished);
-    void launchLane(ScanLane *lane);
-    void laneResult(ScanLane *lane, bool open, bool retryable);
-    void refreshMdns();
-    void onMdnsResult(qsc::AdbProcess::ADB_EXEC_RESULT result);
-    void onDevicesResult(qsc::AdbProcess::ADB_EXEC_RESULT result);
-    int addCandidate(const QString &addr, const QString &name, const QString &source, bool pairing);
-    void setRowStatus(int row, const QString &status, int kind); // 0 neutral, 1 ok, -1 fail
-    QStringList checkedConnectAddrs() const;
-    QStringList allConnectAddrs() const;
-    void startConnect(const QStringList &addrs);
-    void connectNext();
-    void onConnectResult(qsc::AdbProcess::ADB_EXEC_RESULT result);
-    void onPairResult(qsc::AdbProcess::ADB_EXEC_RESULT result);
+    void addCandidate(const QString &addr, const QString &name, const QString &source, bool pairing);
+    void updateRow(int row);
     void updateButtons();
-    void updateScanProgress();
-    bool scanningActive() const;
-
+    void applyFilter();
+    void showSummary();
+    void rowAction(int row);
+    QStringList eligible(bool selected) const;
+    void startConnect(const QStringList &addresses);
+    void connectNext();
+    void pair(int row);
+    void refreshConnected();
+    void chooseAddress(int row);
     // settings
     QComboBox *m_subnetBox = nullptr;
     QSpinBox *m_portSpin = nullptr;
@@ -91,39 +94,22 @@ private:
     QTableWidget *m_table = nullptr;
     QPushButton *m_connectSelBtn = nullptr;
     QPushButton *m_connectAllBtn = nullptr;
-    QPushButton *m_pairBtn = nullptr;
     QProgressBar *m_progress = nullptr;
     QLabel *m_summaryLabel = nullptr;
 
-    // tcp scan
-    QVector<ScanLane *> m_lanes;
-    QStringList m_hosts;
-    QStringList m_retryHosts; // failed hosts retried once after the first pass
-    bool m_retried = false;
-    int m_hostIdx = 0;
-    int m_scanned = 0;
+    QPushButton *m_clear;
+    QLabel *m_warning;
+    QComboBox *m_filter;
+    QLineEdit *m_search;
+    LanSession *m_session = nullptr;
+    ToolCommand *m_command = nullptr;
+    QQueue<QString> m_queue;
+    QVector<Endpoint> m_entries;
+    QHash<QString, int> m_rows;
+    int m_checked = 0;
     int m_total = 0;
-    int m_found = 0;
-    bool m_scanning = false;
-    quint16 m_scanPort = 5555;
-
-    // mdns
-    qsc::AdbProcess m_mdnsAdb;
-    qsc::AdbProcess m_devicesAdb; // seed results with already-connected wifi devices
-    QTimer *m_mdnsTimer = nullptr;
-    bool m_mdnsActive = false;
-    bool m_mdnsErrorShown = false;
-
-    // connect / pair
-    qsc::AdbProcess m_connectAdb;
-    qsc::AdbProcess m_pairAdb;
-    QQueue<QString> m_connectQueue;
-    QString m_currentConnect;
-    QString m_currentPair;
-    bool m_connectBusy = false;
-    bool m_pairBusy = false;
-
-    QHash<QString, int> m_addrRow; // addr -> table row
+    int m_rechecks = 0;
+    bool m_stopped = false;
 };
 
-#endif // LANSCANDIALOG_H
+#endif

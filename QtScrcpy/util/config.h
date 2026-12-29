@@ -97,6 +97,9 @@ public:
     QStringList getPortHistory(); 
     void clearPortHistory();
 
+signals:
+    void nickNameChanged(const QString &serial, const QString &name);
+
 private:
     explicit Config(QObject *parent = nullptr);
     const QString &getConfigPath();

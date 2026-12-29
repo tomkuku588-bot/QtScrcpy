@@ -126,6 +126,15 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
     }
     on_updateDevice_clicked();
 
+    connect(&Config::getInstance(), &Config::nickNameChanged, this, [this](const QString &serial, const QString &name) {
+        const int index = ui->serialBox->findText(serial);
+        if (index < 0)
+            return;
+        if (auto item = ui->connectedPhoneList->item(index))
+            item->setText(name + "-" + serial);
+        if (index == ui->serialBox->currentIndex())
+            ui->userNameEdt->setText(name);
+    });
     connect(&m_autoUpdatetimer, &QTimer::timeout, this, &Dialog::on_updateDevice_clicked);
     if (ui->autoUpdatecheckBox->isChecked()) {
         m_autoUpdatetimer.start(5000);
@@ -162,24 +171,10 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
                     ui->serialBox->addItem(item);
                     ui->connectedPhoneList->addItem(Config::getInstance().getNickName(item) + "-" + item);
                 }
-            } else if (args.contains("show") && args.contains("wlan0")) {
-                QString ip = m_adb.getDeviceIPFromStdOut();
+            } else if (((args.contains("show") || args.contains("ifconfig")) && args.contains("wlan0")) || args.contains("ip -o a")) {
+                const QString ip = args.contains("ip -o a") ? m_adb.getDeviceIPByIpFromStdOut() : m_adb.getDeviceIPFromStdOut();
                 if (ip.isEmpty()) {
-                    log = "ip not find, connect to wifi?";
-                    break;
-                }
-                ui->deviceIpEdt->setEditText(ip);
-            } else if (args.contains("ifconfig") && args.contains("wlan0")) {
-                QString ip = m_adb.getDeviceIPFromStdOut();
-                if (ip.isEmpty()) {
-                    log = "ip not find, connect to wifi?";
-                    break;
-                }
-                ui->deviceIpEdt->setEditText(ip);
-            } else if (args.contains("ip -o a")) {
-                QString ip = m_adb.getDeviceIPByIpFromStdOut();
-                if (ip.isEmpty()) {
-                    log = "ip not find, connect to wifi?";
+                    log = tr("Could not read the device IP address. Check its Wi-Fi connection.");
                     break;
                 }
                 ui->deviceIpEdt->setEditText(ip);
@@ -203,9 +198,17 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
     m_hideIcon->setContextMenu(m_menu);
     m_hideIcon->show();
     connect(m_showWindow, &QAction::triggered, this, &Dialog::show);
-    connect(m_quit, &QAction::triggered, this, [this]() {
-        m_hideIcon->hide();
-        qApp->quit();
+    connect(m_quit, &QAction::triggered, this, &Dialog::requestQuit);
+    m_toolRefresh.setSingleShot(true);
+    m_toolRefresh.setInterval(250);
+    connect(&m_toolRefresh, &QTimer::timeout, this, [this]() {
+        if (m_adb.isRuning()) {
+            m_toolRefresh.start();
+            return;
+        }
+        on_updateDevice_clicked();
+        if (m_batchDialog)
+            m_batchDialog->requestRefresh();
     });
     connect(m_hideIcon, &QSystemTrayIcon::activated, this, &Dialog::slotActivated);
 
@@ -767,15 +770,32 @@ void Dialog::bringToFront()
     activateWindow();
 }
 
+void Dialog::requestQuit()
+{
+    if (m_batchDialog && m_batchDialog->isBusy()) {
+        if (!m_batchDialog->closingAfterCancel())
+            m_batchDialog->close();
+        if (m_batchDialog->isBusy()) {
+            m_quitting = m_batchDialog->closingAfterCancel();
+            return;
+        }
+    }
+    if (m_batchDialog)
+        m_batchDialog->close();
+    if (m_lanScanDialog)
+        m_lanScanDialog->close();
+    m_hideIcon->hide();
+    qApp->quit();
+}
+
 void Dialog::closeEvent(QCloseEvent *event)
 {
     if (ui->quitOnCloseCheck->isChecked()) {
         // The user opted out of the system tray: closing the window quits the app.
         // Ignore the event (instead of accepting it) so WA_DeleteOnClose does not
         // delete this dialog here; main() deletes it after the event loop returns.
-        m_hideIcon->hide();
         event->ignore();
-        qApp->quit();
+        requestQuit();
         return;
     }
 
@@ -1505,8 +1525,6 @@ void Dialog::on_updateNameBtn_clicked()
             Config::getInstance().setNickName(ui->serialBox->currentText(), ui->userNameEdt->text());
         }
 
-        on_updateDevice_clicked();
-
         qDebug() << "Update OK!";
     } else {
         qWarning() << "No device is connected!";
@@ -1728,6 +1746,11 @@ void Dialog::on_batchToolBtn_clicked()
 {
     if (!m_batchDialog) {
         m_batchDialog = new BatchToolDialog(this);
+        connect(m_batchDialog.data(), &BatchToolDialog::deviceReconnected, this, [this]() { m_toolRefresh.start(); });
+        connect(m_batchDialog.data(), &BatchToolDialog::idle, this, [this]() {
+            if (m_quitting)
+                requestQuit();
+        }, Qt::QueuedConnection);
     }
     m_batchDialog->show();
     m_batchDialog->raise();
@@ -1748,7 +1771,7 @@ void Dialog::on_lanScanBtn_clicked()
                 savePortHistory(port);
             }
             outLog("wifi device connected: " + addr, false);
-            on_updateDevice_clicked();
+            m_toolRefresh.start();
         });
         connect(m_lanScanDialog.data(), &LanScanDialog::addressChosen, this, [this](const QString &ip, const QString &port) {
             ui->deviceIpEdt->setEditText(ip);

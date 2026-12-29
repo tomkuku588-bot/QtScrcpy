@@ -137,6 +137,9 @@ if (QT_DESIRED_VERSION MATCHES 6)
     list(APPEND LINK_LIBS Qt${QT_DESIRED_VERSION}::OpenGL)
     list(APPEND LINK_LIBS Qt${QT_DESIRED_VERSION}::OpenGLWidgets)
 else()
+    if(TARGET Qt5::GuiPrivate)
+        list(APPEND LINK_LIBS Qt5::GuiPrivate)
+    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         list(APPEND LINK_LIBS Qt${QT_DESIRED_VERSION}::X11Extras)
     endif()
@@ -171,6 +174,9 @@ set(QC_AUDIO_SOURCES
 )
 source_group(audio FILES ${QC_AUDIO_SOURCES})
 
+include(tools.cmake)
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX tools FILES ${QC_TOOL_SOURCES})
+
 # ui
 set(QC_UI_SOURCES
     ui/toolform.h
@@ -186,10 +192,6 @@ set(QC_UI_SOURCES
     ui/encoderpreset.cpp
     ui/presetconfigdialog.h
     ui/presetconfigdialog.cpp
-    ui/batchtooldialog.h
-    ui/batchtooldialog.cpp
-    ui/lanscandialog.h
-    ui/lanscandialog.cpp
     render/qyuvopenglwidget.h
     render/qyuvopenglwidget.cpp
 )
@@ -278,6 +280,7 @@ set(QC_PROJECT_SOURCES
     ${QC_FONTAWESOME_SOURCES}
     ${QC_UIBASE_SOURCES}
     ${QC_UI_SOURCES}
+    ${QC_TOOL_SOURCES}
     ${QC_UTIL_SOURCES}
     ${QC_MAIN_SOURCES}
     ${QC_GROUP_CONTROLLER}
@@ -307,7 +310,7 @@ endif()
 target_include_directories(${PROJECT_NAME} PRIVATE fontawesome)
 target_include_directories(${PROJECT_NAME} PRIVATE util)
 target_include_directories(${PROJECT_NAME} PRIVATE uibase)
-target_include_directories(${PROJECT_NAME} PRIVATE ui)
+target_include_directories(${PROJECT_NAME} PRIVATE ui batch lan)
 target_include_directories(${PROJECT_NAME} PRIVATE render)
 
 # output dir

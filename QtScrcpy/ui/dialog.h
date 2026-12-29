@@ -156,6 +156,9 @@ private:
     QPointer<PresetConfigDialog> m_presetDialog;
     QPointer<BatchToolDialog> m_batchDialog;
     QPointer<LanScanDialog> m_lanScanDialog;
+    QTimer m_toolRefresh;
+    void requestQuit();
+    bool m_quitting = false;
 };
 
 #endif // DIALOG_H

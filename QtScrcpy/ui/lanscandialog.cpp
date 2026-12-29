@@ -3,52 +3,39 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QHostAddress>
-#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
+#include "toolprompt.h"
 #include <QNetworkInterface>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSpinBox>
-#include <QTcpSocket>
 #include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
 #include "lanscandialog.h"
 
+#include <QDialogButtonBox>
+#include <QRegularExpressionValidator>
+#include <QSignalBlocker>
+#include <QTextDocument>
+
 LanScanDialog::LanScanDialog(QWidget *parent) : QDialog(parent)
 {
     initUi();
-
-    m_mdnsTimer = new QTimer(this);
-    m_mdnsTimer->setInterval(3000);
-    connect(m_mdnsTimer, &QTimer::timeout, this, &LanScanDialog::refreshMdns);
-
-    connect(&m_mdnsAdb, &qsc::AdbProcess::adbProcessResult, this, &LanScanDialog::onMdnsResult);
-    connect(&m_devicesAdb, &qsc::AdbProcess::adbProcessResult, this, &LanScanDialog::onDevicesResult);
-    connect(&m_connectAdb, &qsc::AdbProcess::adbProcessResult, this, &LanScanDialog::onConnectResult);
-    connect(&m_pairAdb, &qsc::AdbProcess::adbProcessResult, this, &LanScanDialog::onPairResult);
-    connect(m_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *) { updateButtons(); });
-    connect(m_table, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
-        QTableWidgetItem *item = m_table->item(row, 3);
-        if (item) {
-            onTableDoubleClicked(item);
-        }
-    });
 }
 
 LanScanDialog::~LanScanDialog()
 {
-    stopScan(false);
+    stop();
 }
 
 void LanScanDialog::initUi()
 {
     setWindowTitle(tr("LAN Scan"));
-    resize(720, 520);
+    resize(875, 530);
 
     QVBoxLayout *mainLayout = new QVBoxLayout(this);
 
@@ -79,26 +66,66 @@ void LanScanDialog::initUi()
     row2->addWidget(m_concurrencySpin);
     row2->addStretch();
     m_scanBtn = new QPushButton(tr("Start Scan"), this);
-    row2->addWidget(m_scanBtn);
-    mainLayout->addLayout(row2);
 
-    m_table = new QTableWidget(0, 6, this);
+    m_scanBtn->setObjectName("startScan");
+    row1->addWidget(m_scanBtn);
+    auto advanced = new QPushButton(tr("Advanced"));
+    advanced->setObjectName("advancedOptions");
+    advanced->setCheckable(true);
+    auto options = new QWidget;
+    row2->setContentsMargins(0, 0, 0, 0);
+    options->setLayout(row2);
+    options->hide();
+    mainLayout->addWidget(options);
+    connect(advanced, &QPushButton::toggled, options, &QWidget::setVisible);
+    auto filters = new QHBoxLayout;
+    filters->setSpacing(8);
+    m_filter = new QComboBox;
+    m_filter->addItem(tr("All"), -1);
+    m_filter->addItem(tr("Connected"), Connected);
+    m_filter->addItem(tr("Ready to connect"), Available);
+    m_filter->addItem(tr("Pairing"), Pairing);
+    m_filter->addItem(tr("Unverified"), Unverified);
+    m_filter->addItem(tr("Failed"), Failed);
+    m_filter->addItem(tr("Paired"), Paired);
+    m_search = new QLineEdit;
+    m_search->setClearButtonEnabled(true);
+    m_search->setPlaceholderText(tr("Search device or address"));
+    filters->addWidget(m_filter);
+    filters->addWidget(m_search, 1);
+    filters->addWidget(advanced);
+    mainLayout->addLayout(filters);
+    const int actionWidth = qMax(m_scanBtn->sizeHint().width(), advanced->sizeHint().width());
+    advanced->setMinimumWidth(actionWidth);
+    m_scanBtn->setMinimumWidth(actionWidth);
+    m_table = new QTableWidget(0, 7, this);
     QStringList headers;
-    headers << "" << tr("Source") << tr("Name") << tr("Address") << tr("Type") << tr("Status");
+    headers << "" << tr("Source") << tr("Name") << tr("Address") << tr("Type") << tr("Status") << tr("Action");
     m_table->setHorizontalHeaderLabels(headers);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->verticalHeader()->setVisible(false);
     QHeaderView *header = m_table->horizontalHeader();
     header->setSectionResizeMode(0, QHeaderView::Fixed);
-    m_table->setColumnWidth(0, 28);
+    m_table->setColumnWidth(0, 42);
     header->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(2, QHeaderView::Interactive);
     m_table->setColumnWidth(2, 190);
-    header->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    header->setSectionResizeMode(3, QHeaderView::Interactive);
+    m_table->setColumnWidth(3, 166);
     header->setSectionResizeMode(4, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(5, QHeaderView::Stretch);
+    header->setSectionResizeMode(6, QHeaderView::Fixed);
+    m_table->setColumnWidth(6, 116);
+    m_table->verticalHeader()->setDefaultSectionSize(34);
+    m_table->setObjectName("endpoints");
     mainLayout->addWidget(m_table, 1);
+    m_warning = new QLabel;
+    m_warning->setObjectName("warning");
+    m_warning->setTextFormat(Qt::PlainText);
+    m_warning->setWordWrap(true);
+    m_warning->hide();
+    mainLayout->addWidget(m_warning);
 
     QHBoxLayout *progressRow = new QHBoxLayout();
     m_progress = new QProgressBar(this);
@@ -110,21 +137,35 @@ void LanScanDialog::initUi()
     progressRow->addWidget(m_summaryLabel, 1);
     mainLayout->addLayout(progressRow);
 
-    QHBoxLayout *btnRow = new QHBoxLayout();
-    m_connectSelBtn = new QPushButton(tr("Connect Selected"), this);
-    m_connectAllBtn = new QPushButton(tr("Connect All"), this);
-    m_pairBtn = new QPushButton(tr("Pair"), this);
+    m_summaryLabel->setWordWrap(true);
+    m_summaryLabel->setTextFormat(Qt::PlainText);
+    auto btnRow = new QHBoxLayout;
+    m_clear = new QPushButton(tr("Clear results"));
+    m_connectSelBtn = new QPushButton;
+    m_connectSelBtn->setObjectName("connectSelected");
+    m_connectAllBtn = new QPushButton(tr("Connect all visible"));
+    btnRow->addWidget(m_clear);
+    btnRow->addStretch();
     btnRow->addWidget(m_connectSelBtn);
     btnRow->addWidget(m_connectAllBtn);
-    btnRow->addWidget(m_pairBtn);
-    btnRow->addStretch();
     mainLayout->addLayout(btnRow);
-
+    connect(m_clear, &QPushButton::clicked, this, &LanScanDialog::clearResults);
+    connect(m_filter, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &LanScanDialog::applyFilter);
+    connect(m_search, &QLineEdit::textChanged, this, &LanScanDialog::applyFilter);
+    connect(m_table, &QTableWidget::itemChanged, this, &LanScanDialog::updateButtons);
+    connect(m_table, &QTableWidget::cellDoubleClicked, this, [this](int row, int col) {
+        if (col > 0 && col < 6)
+            chooseAddress(row);
+    });
     connect(m_scanBtn, &QPushButton::clicked, this, &LanScanDialog::onStartStopScan);
-    connect(m_connectSelBtn, &QPushButton::clicked, this, &LanScanDialog::onConnectSelected);
-    connect(m_connectAllBtn, &QPushButton::clicked, this, &LanScanDialog::onConnectAll);
-    connect(m_pairBtn, &QPushButton::clicked, this, &LanScanDialog::onPair);
-
+    connect(m_connectSelBtn, &QPushButton::clicked, this, [this]() { startConnect(eligible(true)); });
+    connect(m_connectAllBtn, &QPushButton::clicked, this, [this]() {
+        const auto addrs = eligible(false);
+        if (!addrs.isEmpty() && confirmConnection(tr("Connect to %1 visible address(es).").arg(addrs.size())))
+            startConnect(addrs);
+    });
+    for (auto b : findChildren<QPushButton *>())
+        b->setAutoDefault(false);
     // consistent spacing and readable table (match batch tool polish)
     mainLayout->setSpacing(8);
     mainLayout->setContentsMargins(12, 12, 12, 12);
@@ -133,9 +174,14 @@ void LanScanDialog::initUi()
     progressRow->setSpacing(8);
     btnRow->setSpacing(8);
     m_table->setAlternatingRowColors(true);
-    m_progress->setFormat("%v/%m (%p%)");
+    m_progress->setFormat(tr("Ready"));
 
     updateButtons();
+}
+
+bool LanScanDialog::confirmConnection(const QString &text)
+{
+    return ToolPrompt::show(this, tr("LAN Scan"), text, tr("Connect device")) == ToolPrompt::Primary;
 }
 
 void LanScanDialog::showEvent(QShowEvent *event)
@@ -144,13 +190,14 @@ void LanScanDialog::showEvent(QShowEvent *event)
     detectSubnets();
 }
 
+void LanScanDialog::reject()
+{
+    close();
+}
+
 void LanScanDialog::closeEvent(QCloseEvent *event)
 {
-    if (scanningActive()) {
-        stopScan(false);
-        m_mdnsActive = false;
-        m_mdnsTimer->stop();
-    }
+    stop();
     event->accept();
 }
 
@@ -163,18 +210,14 @@ void LanScanDialog::detectSubnets()
     const QList<QNetworkInterface> interfaces = QNetworkInterface::allInterfaces();
     for (const QNetworkInterface &iface : interfaces) {
         QNetworkInterface::InterfaceFlags flags = iface.flags();
-        if (!(flags & QNetworkInterface::IsUp) || !(flags & QNetworkInterface::IsRunning)
-            || (flags & QNetworkInterface::IsLoopBack)) {
+        if (!(flags & QNetworkInterface::IsUp) || !(flags & QNetworkInterface::IsRunning) || (flags & QNetworkInterface::IsLoopBack)) {
             continue;
         }
         // prefer the Wi-Fi/WLAN interface as the default scan subnet
         const QString ifname = iface.humanReadableName();
-        const bool wireless = ifname.contains("WLAN", Qt::CaseInsensitive)
-            || ifname.contains("Wi-Fi", Qt::CaseInsensitive)
-            || ifname.contains("WiFi", Qt::CaseInsensitive)
-            || ifname.contains("Wireless", Qt::CaseInsensitive)
-            || ifname.contains(QStringLiteral("无线"))
-            || iface.name().startsWith("wl", Qt::CaseInsensitive);
+        const bool wireless = ifname.contains("WLAN", Qt::CaseInsensitive) || ifname.contains("Wi-Fi", Qt::CaseInsensitive)
+                              || ifname.contains("WiFi", Qt::CaseInsensitive) || ifname.contains("Wireless", Qt::CaseInsensitive)
+                              || ifname.contains(QStringLiteral("无线")) || iface.name().startsWith("wl", Qt::CaseInsensitive);
         const QList<QNetworkAddressEntry> entries = iface.addressEntries();
         for (const QNetworkAddressEntry &entry : entries) {
             const QHostAddress ip = entry.ip();
@@ -215,22 +258,59 @@ void LanScanDialog::detectSubnets()
     }
 }
 
-bool LanScanDialog::scanningActive() const
+void LanScanDialog::clearResults()
 {
-    return m_scanning || m_mdnsActive;
+    if (m_session || m_command)
+        return;
+    QSignalBlocker guard(m_table);
+    m_table->setRowCount(0);
+    m_rows.clear();
+    m_entries.clear();
+    m_filter->setCurrentIndex(0);
+    m_search->clear();
+    m_warning->hide();
+    m_progress->setRange(0, 1);
+    m_progress->setFormat(tr("Ready"));
+    m_progress->setValue(0);
+    m_summaryLabel->setText(tr("Click Start Scan to discover devices."));
+    m_checked = m_total = m_rechecks = 0;
+    m_stopped = false;
+    updateButtons();
+}
+
+void LanScanDialog::stop()
+{
+    if (m_session) {
+        m_session->disconnect(this);
+        m_session->cancel();
+        m_session->deleteLater();
+        m_session = nullptr;
+        m_stopped = true;
+    }
+    m_queue.clear();
+    if (m_command) {
+        m_command->disconnect(this);
+        m_command->cancel();
+        m_command->deleteLater();
+        m_command = nullptr;
+        for (int i = 0; i < m_entries.size(); ++i) {
+            if (m_entries[i].status == Busy) {
+                m_entries[i].status = Failed;
+                updateRow(i);
+            }
+        }
+        m_stopped = true;
+    }
+    showSummary();
+    updateButtons();
 }
 
 void LanScanDialog::onStartStopScan()
 {
-    if (scanningActive()) {
-        stopScan(false);
-        m_mdnsActive = false;
-        m_mdnsTimer->stop();
-        m_summaryLabel->setText(tr("Stopped."));
-        updateButtons();
-        return;
-    }
-    startScan();
+    if (m_session || m_command)
+        stop();
+    else
+        startScan();
 }
 
 void LanScanDialog::startScan()
@@ -238,458 +318,304 @@ void LanScanDialog::startScan()
     const QString cidr = m_subnetBox->currentText().section(' ', 0, 0).trimmed();
     QPair<QHostAddress, int> subnet = QHostAddress::parseSubnet(cidr);
     if (subnet.second < 0 || subnet.first.protocol() != QAbstractSocket::IPv4Protocol) {
-        QMessageBox::information(this, tr("LAN Scan"), tr("Invalid subnet: %1").arg(cidr));
+        ToolPrompt::show(this, tr("LAN Scan"), tr("Invalid subnet: %1").arg(cidr));
         return;
     }
     const int prefix = subnet.second;
     if (prefix < 22) {
-        QMessageBox::information(this, tr("LAN Scan"),
-            tr("Subnet too large (more than %1 hosts). Use /22 or smaller.").arg(1022));
+        ToolPrompt::show(this, tr("LAN Scan"), tr("Subnet too large (more than %1 hosts). Use /22 or smaller.").arg(1022));
         return;
     }
     const quint32 net = subnet.first.toIPv4Address();
-    m_hosts.clear();
-    if (prefix == 32) {
-        m_hosts << QHostAddress(net).toString();
-    } else if (prefix == 31) {
-        m_hosts << QHostAddress(net).toString() << QHostAddress(net + 1).toString();
-    } else {
-        const quint32 count = (1u << (32 - prefix)) - 2;
-        for (quint32 i = 1; i <= count; ++i) {
-            m_hosts << QHostAddress(net + i).toString();
-        }
-    }
 
-    m_scanPort = static_cast<quint16>(m_portSpin->value());
-    m_hostIdx = 0;
-    m_scanned = 0;
-    m_found = 0;
-    m_retryHosts.clear();
-    m_retried = false;
-    m_total = m_hosts.size();
-    m_progress->setRange(0, m_total);
-    m_progress->setValue(0);
-    m_scanning = true;
+    auto session = new LanSession(this);
+    attachSession(session);
+    session->start(net, prefix, quint16(m_portSpin->value()), m_concurrencySpin->value(), m_timeoutSpin->value());
+}
 
-    // Activate mdns polling and seed already-connected devices BEFORE launching
-    // probes: on some networks connectToHost() fails synchronously and drains
-    // the whole scan reentrantly (calling stopScan) before startScan() returns,
-    // so every bit of setup must be complete before the first probe runs.
-    m_mdnsActive = true;
-    m_mdnsErrorShown = false;
-    refreshMdns();
-    m_mdnsTimer->start();
-    if (!m_devicesAdb.isRuning()) {
-        m_devicesAdb.execute("", QStringList() << "devices");
-    }
-
-    const int lanes = qMin(m_concurrencySpin->value(), m_hosts.size());
-    for (int i = 0; i < lanes; ++i) {
-        ScanLane *lane = new ScanLane(this);
-        lane->socket = new QTcpSocket(lane);
-        lane->timer = new QTimer(lane);
-        lane->timer->setSingleShot(true);
-        lane->timer->setInterval(m_timeoutSpin->value());
-        connect(lane->socket, &QTcpSocket::connected, this, [this, lane]() { laneResult(lane, true, false); });
-        connect(lane->socket, &QTcpSocket::errorOccurred, this, [this, lane](QAbstractSocket::SocketError err) {
-            // connection refused means the host is alive with the port closed,
-            // no need to retry; other errors (timeout/unreachable) get one retry
-            laneResult(lane, false, err != QAbstractSocket::ConnectionRefusedError);
-        });
-        // single callback path: laneResult() aborts the socket itself after
-        // clearing current, so a synchronous error from abort() is ignored
-        connect(lane->timer, &QTimer::timeout, this, [this, lane]() { laneResult(lane, false, true); });
-        m_lanes.append(lane);
-    }
-    // Defer the kickoff to the event loop so startScan() finishes setup before
-    // any probe callback can run. Snapshot the lanes: a synchronous completion
-    // may clear m_lanes mid-loop, the snapshot keeps the pointers valid (they
-    // are only deleteLater'd) and the m_scanning guard stops the loop.
-    QTimer::singleShot(0, this, [this]() {
-        const QVector<ScanLane *> snapshot = m_lanes;
-        for (ScanLane *lane : snapshot) {
-            if (!m_scanning) {
-                break;
-            }
-            launchLane(lane);
-        }
+void LanScanDialog::attachSession(LanSession *session)
+{
+    clearResults();
+    m_session = session;
+    connect(session, &LanSession::candidate, this, &LanScanDialog::addCandidate);
+    connect(session, &LanSession::progress, this, [this](int checked, int total, int rechecks) {
+        m_checked = checked;
+        m_total = total;
+        m_rechecks = rechecks;
+        m_progress->setFormat("%v/%m (%p%)");
+        m_progress->setRange(0, total);
+        m_progress->setValue(checked);
+        showSummary();
     });
-
+    connect(session, &LanSession::warning, this, [this](const QString &warning) {
+        m_warning->setText(warning);
+        m_warning->show();
+    });
+    connect(session, &LanSession::finished, this, [this, session]() {
+        session->disconnect(this);
+        m_session = nullptr;
+        session->deleteLater();
+        showSummary();
+        updateButtons();
+    });
     updateButtons();
-    updateScanProgress();
 }
 
-void LanScanDialog::launchLane(ScanLane *lane)
+void LanScanDialog::showSummary()
 {
-    if (!m_scanning) {
+    if (!m_total && !m_stopped)
         return;
+    QString text = m_stopped ? tr("Stopped.") : m_session ? tr("Scanning") : tr("Complete");
+    text += tr(" · %1/%2 checked · %3 addresses").arg(m_checked).arg(m_total).arg(m_entries.size());
+    if (m_rechecks)
+        text += tr(" · %1 rechecked").arg(m_rechecks);
+    m_summaryLabel->setText(text);
+}
+
+void LanScanDialog::addCandidate(const QString &addr, const QString &name, const QString &source, bool pairing)
+{
+    const QString key = (pairing ? "pair/" : "connect/") + addr;
+    int row = m_rows.value(key, -1);
+    QSignalBlocker guard(m_table);
+    if (row < 0) {
+        Endpoint entry;
+        entry.address = addr;
+        entry.pairing = pairing;
+        entry.status = pairing ? Pairing : Unverified;
+        row = m_entries.size();
+        m_rows.insert(key, row);
+        m_entries.append(entry);
+        m_table->insertRow(row);
+        for (int c = 0; c < 6; ++c)
+            m_table->setItem(row, c, new QTableWidgetItem);
+        auto button = new QPushButton;
+        button->setAutoDefault(false);
+        connect(button, &QPushButton::clicked, this, [this, row]() { rowAction(row); });
+        m_table->setCellWidget(row, 6, button);
     }
-    if (m_hostIdx >= m_hosts.size()) {
-        for (ScanLane *other : m_lanes) {
-            if (!other->current.isEmpty()) {
-                return;
-            }
-        }
-        // first pass done: retry failed hosts once (wifi power-save devices
-        // often miss the first ARP/TCP probe)
-        if (!m_retryHosts.isEmpty()) {
-            m_hosts = m_retryHosts;
-            m_retryHosts.clear();
-            m_retried = true;
-            m_hostIdx = 0;
-            m_total += m_hosts.size();
-            m_progress->setRange(0, m_total);
-            const QVector<ScanLane *> idleSnapshot = m_lanes;
-            for (ScanLane *idle : idleSnapshot) {
-                if (!m_scanning) {
-                    break;
-                }
-                if (idle->current.isEmpty()) {
-                    launchLane(idle);
-                }
-            }
+    auto &e = m_entries[row];
+    if (!name.isEmpty())
+        e.name = name;
+    if (!e.sources.contains(source))
+        e.sources.append(source);
+    if (source == "ADB" && !e.pairing)
+        e.status = Connected;
+    else if (source == "mDNS" && e.status == Unverified)
+        e.status = Available;
+    updateRow(row);
+    showSummary();
+    updateButtons();
+}
+
+void LanScanDialog::updateRow(int row)
+{
+    QSignalBlocker guard(m_table);
+    const auto &e = m_entries.at(row);
+    auto check = m_table->item(row, 0);
+    const bool selectable = !e.pairing && (e.status == Available || (e.status == Failed && e.sources.contains("mDNS")));
+    if (selectable && !check->data(Qt::CheckStateRole).isValid())
+        check->setCheckState(Qt::Unchecked);
+    if (!selectable)
+        check->setData(Qt::CheckStateRole, {});
+    check->setFlags(selectable ? Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable : Qt::NoItemFlags);
+    m_table->item(row, 1)->setText(e.sources.join(" + "));
+    m_table->item(row, 2)->setText(e.name);
+    m_table->item(row, 3)->setText(e.address);
+    m_table->item(row, 4)->setText(e.pairing ? tr("Pairing service") : tr("Connection endpoint"));
+    QString status;
+    switch (e.status) {
+    case Connected:
+        status = tr("Connected");
+        break;
+    case Available:
+        status = tr("Ready to connect");
+        break;
+    case Failed:
+        status = tr("Failed");
+        break;
+    case Unverified:
+        status = tr("Unverified");
+        break;
+    case Busy:
+        status = e.pairing ? tr("Pairing...") : tr("Connecting...");
+        break;
+    case Pairing:
+        status = tr("Pairing");
+        break;
+    case Paired:
+        status = tr("Paired");
+        break;
+    }
+    m_table->item(row, 5)->setText(status);
+    auto action = qobject_cast<QPushButton *>(m_table->cellWidget(row, 6));
+    action->setText(e.status == Connected ? tr("Use address") : e.pairing ? tr("Pair") : e.status == Unverified ? tr("Review") : tr("Connect device"));
+    const int filter = m_filter->currentData().toInt();
+    m_table->setRowHidden(row, (filter >= 0 && e.status != filter) || !(e.address + " " + e.name).contains(m_search->text().trimmed(), Qt::CaseInsensitive));
+}
+
+void LanScanDialog::applyFilter()
+{
+    for (int i = 0; i < m_entries.size(); ++i)
+        updateRow(i);
+    updateButtons();
+}
+
+QStringList LanScanDialog::eligible(bool selected) const
+{
+    QStringList addrs;
+    for (int i = 0; i < m_entries.size(); ++i) {
+        auto item = m_table->item(i, 0);
+        if (!m_table->isRowHidden(i) && (item->flags() & Qt::ItemIsUserCheckable) && (!selected || item->checkState() == Qt::Checked))
+            addrs << m_entries.at(i).address;
+    }
+    return addrs;
+}
+
+void LanScanDialog::updateButtons()
+{
+    const bool idle = !m_session && !m_command;
+    m_scanBtn->setText(idle ? tr("Start Scan") : tr("Stop"));
+    m_subnetBox->setEnabled(idle);
+    m_portSpin->setEnabled(idle);
+    m_timeoutSpin->setEnabled(idle);
+    m_concurrencySpin->setEnabled(idle);
+    m_clear->setEnabled(idle && !m_entries.isEmpty());
+    const int n = eligible(true).size();
+    m_connectSelBtn->setText(tr("Connect Selected") + " (" + QString::number(n) + ")");
+    m_connectSelBtn->setEnabled(idle && n);
+    m_connectAllBtn->setEnabled(idle && !eligible(false).isEmpty());
+    for (int i = 0; i < m_entries.size(); ++i)
+        m_table->cellWidget(i, 6)->setEnabled(idle && m_entries[i].status != Paired);
+}
+
+void LanScanDialog::chooseAddress(int row)
+{
+    const auto &e = m_entries.at(row);
+    if (e.pairing || e.status == Unverified || e.status == Busy)
+        return;
+    emit addressChosen(e.address.section(':', 0, 0), e.address.section(':', 1, 1));
+}
+
+void LanScanDialog::rowAction(int row)
+{
+    if (m_session || m_command || row >= m_entries.size())
+        return;
+    const auto e = m_entries.at(row);
+    if (e.status == Connected)
+        chooseAddress(row);
+    else if (e.pairing)
+        pair(row);
+    else {
+        if (!e.sources.contains("mDNS") && !confirmConnection(tr("ADB has not been verified at %1. Only connect to a trusted device.").arg(e.address)))
             return;
-        }
-        stopScan(true);
+        startConnect({ e.address });
+    }
+}
+
+void LanScanDialog::startConnect(const QStringList &addresses)
+{
+    if (m_session || m_command)
         return;
-    }
-    lane->current = m_hosts.at(m_hostIdx++);
-    // socket is idle here: fresh, or aborted by laneResult()/stopScan()
-    lane->socket->connectToHost(lane->current, m_scanPort);
-    lane->timer->start();
-}
-
-void LanScanDialog::laneResult(ScanLane *lane, bool open, bool retryable)
-{
-    if (lane->current.isEmpty()) {
-        return;
-    }
-    const QString ip = lane->current;
-    // clear before abort(): abort() may synchronously emit errorOccurred and
-    // the reentrant call must be ignored
-    lane->current.clear();
-    lane->timer->stop();
-    lane->socket->abort();
-    ++m_scanned;
-    if (open) {
-        const QString addr = QString("%1:%2").arg(ip).arg(m_scanPort);
-        if (addCandidate(addr, "", tr("Scan"), false) >= 0) {
-            ++m_found;
-        }
-    } else if (retryable && !m_retried) {
-        m_retryHosts << ip;
-    }
-    updateScanProgress();
-    launchLane(lane);
-}
-
-void LanScanDialog::stopScan(bool finished)
-{
-    m_scanning = false;
-    for (ScanLane *lane : m_lanes) {
-        lane->timer->stop();
-        lane->timer->disconnect(this);
-        lane->socket->disconnect(this);
-        lane->socket->abort();
-        // deferred destruction: stopScan() can be reached from inside a lane's
-        // signal handler, the lane must outlive the unwinding stack frames
-        lane->deleteLater();
-    }
-    m_lanes.clear();
-    if (finished) {
-        // auto stop: end the mdns polling too, with one final refresh
-        m_mdnsActive = false;
-        m_mdnsTimer->stop();
-        refreshMdns();
-        m_summaryLabel->setText(tr("Scan done: %1 hosts scanned, %2 found.").arg(m_scanned).arg(m_found));
-    }
-    updateButtons();
-}
-
-void LanScanDialog::refreshMdns()
-{
-    if (m_mdnsAdb.isRuning()) {
-        return;
-    }
-    m_mdnsAdb.execute("", QStringList() << "mdns" << "services");
-}
-
-void LanScanDialog::onMdnsResult(qsc::AdbProcess::ADB_EXEC_RESULT result)
-{
-    if (result == qsc::AdbProcess::AER_SUCCESS_START) {
-        return;
-    }
-    if (result != qsc::AdbProcess::AER_SUCCESS_EXEC) {
-        if (!m_mdnsErrorShown) {
-            m_mdnsErrorShown = true;
-            QString err = m_mdnsAdb.getErrorOut().trimmed();
-            if (err.isEmpty()) {
-                err = m_mdnsAdb.getStdOut().trimmed();
-            }
-            m_summaryLabel->setText(tr("mDNS unavailable: %1").arg(err.left(120)));
-        }
-        return;
-    }
-    const QString out = m_mdnsAdb.getStdOut();
-    // service types: _adb._tcp (classic network adb), _adb-tls-connect._tcp and
-    // _adb-tls-pairing._tcp (Android 11+ wireless debugging)
-    QRegularExpression re("(\\S+)\\s+(_adb(?:-tls-(?:connect|pairing))?\\._tcp)\\s+(\\d{1,3}(?:\\.\\d{1,3}){3}:\\d+)");
-    QRegularExpressionMatchIterator it = re.globalMatch(out);
-    while (it.hasNext()) {
-        QRegularExpressionMatch match = it.next();
-        const QString name = match.captured(1);
-        const bool pairing = match.captured(2).contains("pairing");
-        const QString addr = match.captured(3);
-        if (addCandidate(addr, name, "mDNS", pairing) >= 0) {
-            ++m_found;
-        }
-    }
-    updateScanProgress();
-    // final refresh after auto-stop may add devices: keep the summary in sync
-    if (!m_scanning && !m_mdnsActive && m_total > 0) {
-        m_summaryLabel->setText(tr("Scan done: %1 hosts scanned, %2 found.").arg(m_scanned).arg(m_found));
-    }
-}
-
-void LanScanDialog::onDevicesResult(qsc::AdbProcess::ADB_EXEC_RESULT result)
-{
-    if (result != qsc::AdbProcess::AER_SUCCESS_EXEC) {
-        return;
-    }
-    const QString out = m_devicesAdb.getStdOut();
-    // wifi devices already connected through adb: ip:port followed by "device"
-    QRegularExpression re("(\\d{1,3}(?:\\.\\d{1,3}){3}:\\d+)\\s+device");
-    QRegularExpressionMatchIterator it = re.globalMatch(out);
-    while (it.hasNext()) {
-        const QString addr = it.next().captured(1);
-        int row = addCandidate(addr, "", "ADB", false);
-        if (row >= 0) {
-            ++m_found;
-        } else {
-            row = m_addrRow.value(addr, -1);
-        }
-        if (row >= 0) {
-            setRowStatus(row, tr("Connected"), 1);
-        }
-    }
-    updateScanProgress();
-}
-
-int LanScanDialog::addCandidate(const QString &addr, const QString &name, const QString &source, bool pairing)
-{
-    if (m_addrRow.contains(addr)) {
-        const int row = m_addrRow.value(addr);
-        if (!name.isEmpty()) {
-            m_table->item(row, 2)->setText(name);
-            m_table->item(row, 1)->setText(source);
-        }
-        return -1;
-    }
-    const int row = m_table->rowCount();
-    m_table->insertRow(row);
-    QTableWidgetItem *checkItem = new QTableWidgetItem();
-    checkItem->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-    checkItem->setCheckState(pairing ? Qt::Unchecked : Qt::Checked);
-    m_table->setItem(row, 0, checkItem);
-    m_table->setItem(row, 1, new QTableWidgetItem(source));
-    m_table->setItem(row, 2, new QTableWidgetItem(name));
-    QTableWidgetItem *addrItem = new QTableWidgetItem(addr);
-    addrItem->setData(Qt::UserRole, pairing);
-    m_table->setItem(row, 3, addrItem);
-    m_table->setItem(row, 4, new QTableWidgetItem(pairing ? tr("Pairing") : tr("Connect")));
-    m_table->setItem(row, 5, new QTableWidgetItem());
-    setRowStatus(row, tr("Found"), 0);
-    m_addrRow.insert(addr, row);
-    updateButtons();
-    return row;
-}
-
-void LanScanDialog::setRowStatus(int row, const QString &status, int kind)
-{
-    QTableWidgetItem *item = m_table->item(row, 5);
-    if (!item) {
-        return;
-    }
-    item->setText(status);
-    QColor color(128, 128, 128);
-    if (kind > 0) {
-        color = QColor(0, 130, 0);
-    } else if (kind < 0) {
-        color = QColor(200, 0, 0);
-    }
-    item->setForeground(color);
-}
-
-QStringList LanScanDialog::checkedConnectAddrs() const
-{
-    QStringList addrs;
-    for (int row = 0; row < m_table->rowCount(); ++row) {
-        QTableWidgetItem *checkItem = m_table->item(row, 0);
-        QTableWidgetItem *addrItem = m_table->item(row, 3);
-        if (checkItem && addrItem && checkItem->checkState() == Qt::Checked && !addrItem->data(Qt::UserRole).toBool()) {
-            addrs << addrItem->text();
-        }
-    }
-    return addrs;
-}
-
-QStringList LanScanDialog::allConnectAddrs() const
-{
-    QStringList addrs;
-    for (int row = 0; row < m_table->rowCount(); ++row) {
-        QTableWidgetItem *addrItem = m_table->item(row, 3);
-        if (addrItem && !addrItem->data(Qt::UserRole).toBool()) {
-            addrs << addrItem->text();
-        }
-    }
-    return addrs;
-}
-
-void LanScanDialog::onConnectSelected()
-{
-    startConnect(checkedConnectAddrs());
-}
-
-void LanScanDialog::onConnectAll()
-{
-    startConnect(allConnectAddrs());
-}
-
-void LanScanDialog::startConnect(const QStringList &addrs)
-{
-    if (m_connectBusy) {
-        return;
-    }
-    if (addrs.isEmpty()) {
-        QMessageBox::information(this, tr("LAN Scan"), tr("No device selected."));
-        return;
-    }
-    for (const QString &addr : addrs) {
-        m_connectQueue.enqueue(addr);
-    }
-    m_connectBusy = true;
-    updateButtons();
+    for (const auto &addr : addresses)
+        m_queue.enqueue(addr);
     connectNext();
 }
 
 void LanScanDialog::connectNext()
 {
-    if (m_connectQueue.isEmpty()) {
-        m_connectBusy = false;
+    if (m_queue.isEmpty()) {
         updateButtons();
         return;
     }
-    m_currentConnect = m_connectQueue.dequeue();
-    const int row = m_addrRow.value(m_currentConnect, -1);
-    if (row >= 0) {
-        setRowStatus(row, tr("Connecting..."), 0);
-    }
-    m_connectAdb.execute("", QStringList() << "connect" << m_currentConnect);
-}
-
-void LanScanDialog::onConnectResult(qsc::AdbProcess::ADB_EXEC_RESULT result)
-{
-    if (result == qsc::AdbProcess::AER_SUCCESS_START) {
-        return;
-    }
-    const QString out = (m_connectAdb.getStdOut() + " " + m_connectAdb.getErrorOut()).trimmed();
-    const bool ok = out.contains("connected to") || out.contains("already connected");
-    const int row = m_addrRow.value(m_currentConnect, -1);
-    if (row >= 0) {
-        setRowStatus(row, ok ? tr("Connected") : tr("Failed"), ok ? 1 : -1);
-        m_table->item(row, 5)->setToolTip(out);
-    }
-    if (ok) {
-        emit deviceConnected(m_currentConnect);
-    }
-    connectNext();
-}
-
-void LanScanDialog::onPair()
-{
-    if (m_pairBusy) {
-        return;
-    }
-    int pairRow = -1;
-    const QModelIndexList selected = m_table->selectionModel()->selectedRows();
-    for (const QModelIndex &index : selected) {
-        QTableWidgetItem *addrItem = m_table->item(index.row(), 3);
-        if (addrItem && addrItem->data(Qt::UserRole).toBool()) {
-            pairRow = index.row();
-            break;
-        }
-    }
-    if (pairRow < 0) {
-        QMessageBox::information(this, tr("LAN Scan"), tr("Select a pairing row first."));
-        return;
-    }
-    const QString addr = m_table->item(pairRow, 3)->text();
-    bool ok = false;
-    const QString code = QInputDialog::getText(this, tr("Pair Device"),
-        tr("Enter the 6-digit pairing code shown on the device:"), QLineEdit::Normal, QString(), &ok).trimmed();
-    if (!ok || code.isEmpty()) {
-        return;
-    }
-    m_pairBusy = true;
-    m_currentPair = addr;
-    setRowStatus(pairRow, tr("Pairing..."), 0);
+    const auto addr = m_queue.dequeue();
+    const int row = m_rows.value("connect/" + addr);
+    m_entries[row].status = Busy;
+    updateRow(row);
+    auto cmd = new ToolCommand(this);
+    m_command = cmd;
     updateButtons();
-    m_pairAdb.execute("", QStringList() << "pair" << addr << code);
+    connect(cmd, &ToolCommand::completed, this, [this, cmd, addr, row](ToolCommand::Outcome result) {
+        const auto out = cmd->detail();
+        const bool ok = result == ToolCommand::Success && (out.contains("connected to " + addr) || out.contains("already connected to " + addr));
+        m_entries[row].status = ok ? Connected : Failed;
+        updateRow(row);
+        const QString reason = result == ToolCommand::Timeout ? tr("Timed out") : out;
+        m_table->item(row, 5)->setToolTip(Qt::convertFromPlainText(reason));
+        m_command = nullptr;
+        cmd->deleteLater();
+        if (ok)
+            emit deviceConnected(addr);
+        connectNext();
+    });
+    cmd->start({}, { "connect", addr }, 15000);
 }
 
-void LanScanDialog::onPairResult(qsc::AdbProcess::ADB_EXEC_RESULT result)
+void LanScanDialog::pair(int row)
 {
-    if (result == qsc::AdbProcess::AER_SUCCESS_START) {
+    const QString addr = m_entries.at(row).address;
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Pair Device"));
+    auto layout = new QVBoxLayout(&dlg);
+    layout->addWidget(new QLabel(addr));
+    layout->addWidget(new QLabel(tr("Enter the 6-digit pairing code shown on the device:")));
+    auto edit = new QLineEdit;
+    edit->setObjectName("pairCode");
+    edit->setEchoMode(QLineEdit::Password);
+    edit->setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]{6}"), edit));
+    layout->addWidget(edit);
+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    auto ok = buttons->button(QDialogButtonBox::Ok);
+    ok->setEnabled(false);
+    connect(edit, &QLineEdit::textChanged, &dlg, [edit, ok]() { ok->setEnabled(edit->hasAcceptableInput()); });
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    layout->addWidget(buttons);
+    if (!dlg.exec() || !edit->hasAcceptableInput())
         return;
-    }
-    const QString out = (m_pairAdb.getStdOut() + " " + m_pairAdb.getErrorOut()).trimmed();
-    const bool ok = out.contains("Successfully paired");
-    const int row = m_addrRow.value(m_currentPair, -1);
-    if (row >= 0) {
-        setRowStatus(row, ok ? tr("Paired") : tr("Failed"), ok ? 1 : -1);
-        m_table->item(row, 5)->setToolTip(out);
-    }
-    m_pairBusy = false;
+    m_entries[row].status = Busy;
+    updateRow(row);
+    auto cmd = new ToolCommand(this);
+    m_command = cmd;
     updateButtons();
+    connect(cmd, &ToolCommand::completed, this, [this, cmd, row](ToolCommand::Outcome result) {
+        const bool paired = result == ToolCommand::Success && cmd->detail().contains("Successfully paired");
+        m_command = nullptr;
+        cmd->deleteLater();
+        m_entries[row].status = paired ? Paired : Failed;
+        updateRow(row);
+        m_table->item(row, 5)->setToolTip(paired ? tr("Paired") : tr("Check the code and try again."));
+        if (paired)
+            refreshConnected();
+        else
+            updateButtons();
+    });
+    // adb pair reads the code from stdin. Never send it as a process argument.
+    cmd->start({}, { "pair", addr }, 15000, edit->text().toLatin1() + '\n');
+    edit->clear();
 }
 
-void LanScanDialog::onTableDoubleClicked(QTableWidgetItem *item)
+void LanScanDialog::refreshConnected()
 {
-    QTableWidgetItem *addrItem = m_table->item(item->row(), 3);
-    if (!addrItem || addrItem->data(Qt::UserRole).toBool()) {
-        return;
-    }
-    const QString addr = addrItem->text();
-    const QString ip = addr.section(':', 0, 0);
-    const QString port = addr.section(':', 1, 1);
-    emit addressChosen(ip, port);
-}
-
-void LanScanDialog::updateButtons()
-{
-    const bool active = scanningActive();
-    m_scanBtn->setText(active ? tr("Stop") : tr("Start Scan"));
-    m_subnetBox->setEnabled(!m_scanning);
-    m_portSpin->setEnabled(!m_scanning);
-    m_timeoutSpin->setEnabled(!m_scanning);
-    m_concurrencySpin->setEnabled(!m_scanning);
-    m_connectSelBtn->setEnabled(!m_connectBusy && !checkedConnectAddrs().isEmpty());
-    m_connectAllBtn->setEnabled(!m_connectBusy && !allConnectAddrs().isEmpty());
-    bool hasPairing = false;
-    for (int row = 0; row < m_table->rowCount(); ++row) {
-        QTableWidgetItem *addrItem = m_table->item(row, 3);
-        if (addrItem && addrItem->data(Qt::UserRole).toBool()) {
-            hasPairing = true;
-            break;
+    auto cmd = new ToolCommand(this);
+    m_command = cmd;
+    updateButtons();
+    connect(cmd, &ToolCommand::completed, this, [this, cmd](ToolCommand::Outcome result) {
+        if (result == ToolCommand::Success) {
+            const auto lines = cmd->output().split('\n');
+            for (const auto &line : lines) {
+                const auto parts = line.simplified().split(' ');
+                if (parts.value(1) == "device" && m_rows.contains("connect/" + parts.first())) {
+                    const int row = m_rows.value("connect/" + parts.first());
+                    if (m_entries[row].status != Connected) {
+                        addCandidate(parts.first(), {}, "ADB", false);
+                        emit deviceConnected(parts.first());
+                    }
+                }
+            }
         }
-    }
-    m_pairBtn->setEnabled(!m_pairBusy && hasPairing);
-}
-
-void LanScanDialog::updateScanProgress()
-{
-    m_progress->setValue(m_scanned);
-    if (m_scanning) {
-        m_summaryLabel->setText(tr("Scanning: %1/%2, found %3").arg(m_scanned).arg(m_total).arg(m_found));
-    }
+        m_command = nullptr;
+        cmd->deleteLater();
+        updateButtons();
+    });
+    cmd->start({}, { "devices" }, 10000);
 }

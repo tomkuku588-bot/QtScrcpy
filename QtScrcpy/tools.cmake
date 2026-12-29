@@ -1,0 +1,39 @@
+# The desktop app and the offline harness build the same tool implementation.
+set(QC_TOOL_SOURCES
+    batch/apkexport.cpp
+    batch/apkexport.h
+    batch/apkinfo.cpp
+    batch/apkinfo.h
+    batch/appcatalog.cpp
+    batch/appcatalog.h
+    batch/batchresultmodel.cpp
+    batch/batchresultmodel.h
+    batch/batchtask.cpp
+    batch/batchtask.h
+    batch/devicebook.cpp
+    batch/devicebook.h
+    batch/deviceinfoprovider.cpp
+    batch/deviceinfoprovider.h
+    batch/settingtask.cpp
+    lan/lansession.cpp
+    lan/lansession.h
+    ui/appcatalogpane.cpp
+    ui/appcomparison.cpp
+    ui/appinspection.cpp
+    ui/appinspection.h
+    ui/batchsettings.cpp
+    ui/batchtooldialog.cpp
+    ui/batchtooldialog.h
+    ui/batchtoolpages.cpp
+    ui/batchtoolresults.cpp
+    ui/deviceinfodialog.cpp
+    ui/devicemanagement.cpp
+    ui/lanscandialog.cpp
+    ui/lanscandialog.h
+    ui/toolprompt.h
+    util/tablecsv.cpp
+    util/tablecsv.h
+    util/toolcommand.cpp
+    util/toolcommand.h
+)
+list(TRANSFORM QC_TOOL_SOURCES PREPEND "${CMAKE_CURRENT_LIST_DIR}/")

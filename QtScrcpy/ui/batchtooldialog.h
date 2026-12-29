@@ -1,48 +1,52 @@
-#ifndef BATCHTOOLDIALOG_H
-#define BATCHTOOLDIALOG_H
+#pragma once
 
+#include "batchresultmodel.h"
+#include "devicebook.h"
+#include "deviceinfoprovider.h"
 #include <QDialog>
-#include <QHash>
-#include <QQueue>
-#include <QStringList>
-#include <QVector>
-
-#include "adbprocess.h"
 
 class QCheckBox;
 class QComboBox;
-class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
-class QListWidgetItem;
-class QProgressBar;
 class QPushButton;
-class QScrollArea;
 class QSpinBox;
 class QSplitter;
+class QStackedWidget;
+class QTabBar;
+class QTableView;
 class QTableWidget;
-class QTimer;
+class QProgressBar;
+class QScrollArea;
 
-// Batch tool dialog: push files / install APKs / uninstall / clear data / clear
-// cache / apply system settings on multiple adb devices in parallel. Works with
-// every online adb device, no mirroring session required. Each device owns a
-// task queue driven by an async qsc::AdbProcess, so the UI stays responsive
-// without extra threads.
 class BatchToolDialog : public QDialog
 {
     Q_OBJECT
-
 public:
     explicit BatchToolDialog(QWidget *parent = nullptr);
-    ~BatchToolDialog();
+    bool isBusy() const
+    {
+        return m_scheduler.busy() || m_preparing;
+    }
+    void requestRefresh();
+    bool closingAfterCancel() const
+    {
+        return m_closePending;
+    }
+
+signals:
+    void idle();
+    void deviceReconnected();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void reject() override;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private slots:
     void onRefreshDevices();
@@ -52,168 +56,160 @@ private slots:
     void onAddFolder();
     void onRemoveFiles();
     void onClearFiles();
-    void onStartPush();
-    void onStartInstall();
-    void onStartUninstall();
-    void onStartClearData();
-    void onStartClearCache();
-    void onStartSettings();
-    void onCancel();
     void onFetchForegroundPkg();
     void onRetryFailed();
+    void startCurrent();
 
 private:
-    enum class TaskType { Push, Install, Uninstall, ClearData, ClearCache, Settings };
-    enum class TaskState { Waiting, Running, Success, Failed, Canceled };
-
-    struct Task
-    {
-        QString serial;
-        QString localPath; // file path, package name, or settings value payload
-        TaskType type = TaskType::Push;
-        int row = -1; // row in the result table
-        // execution options captured when the task is queued, so a retry replays
-        // the same command with the options shown at that moment
-        QString remoteDir;
-        QStringList installFlags;
-        QString setNs;
-        QString setKey;
-        QString setValue;
-        bool keepData = false;
-        int attempts = 0; // how often this row has been executed (1 = first run)
-    };
-
-    struct DeviceWorker
-    {
-        QString serial;
-        QQueue<Task> queue;
-        qsc::AdbProcess *adb = nullptr;
-        Task current;
-        bool busy = false;
-        bool mkdirPhase = false; // push: waiting for mkdir -p to finish
-    };
-
-    struct DeviceInfo
-    {
-        QString model;
-        QString android;
-        QString ip;
-        QString battery;
-        QString state;
-    };
-
     void initUi();
-    void populateDevices(const QString &adbOutput);
+    QWidget *buildDevices();
+    QWidget *buildPages();
+    QWidget *buildResults();
+    void changePage();
+    void compactLayout();
+    void populateDevices();
+    void updateDevices();
+    void filterDevices();
+    void useDevices(const QStringList &serials);
+    void showHistory(QWidget *parent, const QString &serial, const QVariantMap &latest = {});
     QStringList selectedSerials() const;
-    void addLocalPaths(const QStringList &paths);
-    bool hasApkFiles() const;
-    void startTasks(TaskType type);
-    void pumpWorkers();
-    void startNext(DeviceWorker *worker);
-    void onWorkerResult(DeviceWorker *worker, qsc::AdbProcess::ADB_EXEC_RESULT result);
-    void finishTask(DeviceWorker *worker, bool success, const QString &detail);
-    void checkComplete();
-    bool anyBusy() const;
-    void setRunning(bool running);
-    void updateActionButtons();
-    void updateDeviceCount();
-    void updateProgress();
-    void setTaskState(int row, TaskState state, const QString &detail);
-    TaskState taskState(int row) const;
-
-    // helpers added for the extended feature set
-    QString friendlyError(const QString &raw) const;
-    bool confirmDestructive(const QString &action, const QStringList &serials, const QStringList &pkgs);
-    void applyResultFilter();
-    void exportResultCsv();
     void showDeviceInfo();
-    void collectDeviceInfo();
-    void updateDeviceQueueCounts();
-    void saveUiState();
-    void restoreUiState();
-    void applySettingsPreset(int index);
-    void refreshSettingDesc();
-    QString namespaceHint(const QString &ns) const;
+    void showDeviceManager();
+    // Keep the original page numbers for saved preferences.
+    enum Page
+    {
+        Transfer,
+        Install,
+        Packages,
+        Settings,
+        Catalog
+    };
+    class CatalogPane;
+    CatalogPane *m_catalog;
+    QWidget *buildCatalog();
+    void syncCatalog(const QStringList &serials);
+    void compareApps();
+    void startFilesOrApps(bool checkOnly);
+    void fillGroupFilter(QComboBox *filter);
+    void addLocalPaths(const QStringList &paths);
+    QStringList files(bool apkOnly) const;
     QStringList packageList() const;
     void rememberPackage(const QString &text);
     QString currentSettingKey() const;
-    // retry support
-    void fillTaskOptions(Task *task) const;
-    QList<int> failedRows(bool visibleOnly) const;
-    void retryRows(const QList<int> &rows);
+    void applySettingsPreset(int index);
+    void defaultToNtp();
+    void refreshSettingDesc();
+    QWidget *buildSettingTools();
+    void startSettingAction(batch::Action action);
+    void updateSettingView();
+    void recordSetting(const batch::Task &task, const batch::SettingReport &report);
+    void checkSettingConnections();
+    QString namespaceHint(const QString &ns) const;
+
+    batch::Action currentAction() const;
+    QStringList targets() const;
+    void setOptions(batch::Task &task) const;
+    void prepare(QVector<batch::Task> tasks, bool retry);
+    void dispatchPrepared();
+    void cancelPending();
+    void updateActionButtons();
+    void updateProgress();
+    void finished();
+    bool confirm(const QVector<batch::Task> &tasks, const QString &changes);
     void updateRetryButton();
+    void applyResultFilter();
+    QList<quint64> failedIds() const;
+    void retryIds(const QList<quint64> &ids);
+    void showDetail(quint64 id);
     void showResultMenu(const QPoint &pos);
-    void showRowDetail(int row);
+    void exportResultCsv();
+    void saveUiState();
+    void restoreUiState();
 
-    // devices
-    QListWidget *m_deviceList = nullptr;
-    QLabel *m_deviceCountLabel = nullptr;
-    QPushButton *m_refreshBtn = nullptr;
-    QPushButton *m_selectAllBtn = nullptr;
-    QPushButton *m_clearSelBtn = nullptr;
-    QPushButton *m_infoBtn = nullptr;
-    // files
-    QListWidget *m_fileList = nullptr;
-    QPushButton *m_addFilesBtn = nullptr;
-    QPushButton *m_addFolderBtn = nullptr;
-    QPushButton *m_removeFilesBtn = nullptr;
-    QPushButton *m_clearFilesBtn = nullptr;
-    // options & actions
-    QLineEdit *m_remotePathEdit = nullptr;
-    QCheckBox *m_installRCheck = nullptr;
-    QCheckBox *m_installGCheck = nullptr;
-    QCheckBox *m_installDCheck = nullptr;
-    QSpinBox *m_parallelSpin = nullptr;
-    QPushButton *m_pushBtn = nullptr;
-    QPushButton *m_installBtn = nullptr;
-    QPushButton *m_cancelBtn = nullptr;
-    // app management (destructive)
-    QComboBox *m_pkgCombo = nullptr;
-    QPushButton *m_fgPkgBtn = nullptr;
-    qsc::AdbProcess *m_fgAdb = nullptr;
-    QCheckBox *m_uninstallKCheck = nullptr;
-    QPushButton *m_uninstallBtn = nullptr;
-    QPushButton *m_clearDataBtn = nullptr;
-    QPushButton *m_clearCacheBtn = nullptr;
-    // generic system settings (NTP is one preset)
-    QComboBox *m_setNsCombo = nullptr;
-    QComboBox *m_setKeyCombo = nullptr;
-    QLineEdit *m_setValueEdit = nullptr;
-    QLabel *m_setDescLabel = nullptr;
-    QPushButton *m_setBtn = nullptr;
-    QString m_setNs;
-    QString m_setKey;
-    QString m_setValue;
-    // result table enhancements
-    QComboBox *m_filterStatusCombo = nullptr;
-    QComboBox *m_filterDeviceCombo = nullptr;
-    QPushButton *m_exportResultBtn = nullptr;
-    QPushButton *m_retryBtn = nullptr;
-    QHash<int, QString> m_fullDetail; // row -> untruncated output
-    QHash<int, Task> m_rowTask;       // row -> replayable task record
-    QList<int> m_retryRows;           // rows of the current retry round
-    bool m_retryRun = false;
-    int m_retrySkipped = 0;
-    // progress
-    QProgressBar *m_progress = nullptr;
-    QLabel *m_summaryLabel = nullptr;
-    QTableWidget *m_resultTable = nullptr;
-    QSplitter *m_splitter = nullptr;
-    QScrollArea *m_topScroll = nullptr;
-    QWidget *m_topPanel = nullptr;
+    DeviceInfoProvider m_devices;
+    DeviceBook m_book;
+    struct Snapshot
+    {
+        batch::SettingReport report;
+        bool restorable = false;
+        QString original, expected, transport;
+    };
+    QHash<QString, QHash<QString, Snapshot>> m_settings;
+    batch::Scheduler m_scheduler;
+    batch::ResultModel m_results;
+    batch::ResultFilter m_filter;
+    ToolCommand *m_foreground = nullptr;
+    QTimer m_autoRefresh;
+    QTimer m_deviceUpdate;
+    QVector<batch::Task> m_plan;
+    QSet<quint64> m_runIds;
+    bool m_checkConnections = false;
+    quint64 m_nextId = 1;
+    bool m_preparing = false;
+    bool m_retry = false;
+    bool m_refreshPending = false;
+    bool m_closePending = false;
+    bool m_restoringUi = false;
+    int m_skipped = 0;
+    int m_settingWrites = 0;
+    int m_settingMatches = 0;
+    QString m_lastDir;
 
-    qsc::AdbProcess m_enumAdb;
-    QVector<DeviceWorker *> m_workers;
-    QHash<QString, qsc::AdbProcess *> m_infoAdb; // serial -> info probe
-    QHash<QString, DeviceInfo> m_info;          // serial -> collected info
-    QTimer *m_autoRefreshTimer = nullptr;
-    QString m_lastDir; // last browsed location for Add Files/Folder dialogs
-    int m_total = 0;
-    int m_done = 0;
-    int m_failed = 0;
-    int m_canceled = 0;
-    bool m_running = false;
-    bool m_restoringUi = false; // guard: restoring must not write back defaults
+    QSplitter *m_splitter;
+    QSplitter *m_top;
+    QPushButton *m_resultsToggle;
+    QByteArray m_expandedLayout;
+    bool m_resultsPreference = false;
+    QWidget *m_devicePane;
+    QPushButton *m_toggle;
+    QLineEdit *m_search;
+    QComboBox *m_groupFilter;
+    QComboBox *m_connectionFilter;
+    QLabel *m_deviceCount;
+    QListWidget *m_deviceList;
+    QPushButton *m_selectAll;
+    QPushButton *m_refresh;
+    QTabBar *m_tabs;
+    QWidget *m_appNavigation;
+    QTabBar *m_appTabs;
+    QStackedWidget *m_options;
+    QScrollArea *m_scroll;
+    QWidget *m_filePane;
+    QListWidget *m_fileList;
+    QLabel *m_fileCount;
+    QString m_installPackage;
+    QPushButton *m_clearPackageFilter;
+    QLineEdit *m_remotePathEdit;
+    QCheckBox *m_installRCheck;
+    QCheckBox *m_installGCheck;
+    QCheckBox *m_installDCheck;
+    QCheckBox *m_smartInstall;
+    QPushButton *m_checkVersions;
+    QPushButton *m_compareApps;
+    QComboBox *m_pkgCombo;
+    QPushButton *m_fgPkgBtn;
+    QComboBox *m_appAction;
+    QCheckBox *m_uninstallKCheck;
+    QLabel *m_risk;
+    QComboBox *m_setNsCombo;
+    QComboBox *m_setKeyCombo;
+    QLineEdit *m_setValueEdit;
+    QPushButton *m_lastSetting;
+    QString m_ntpServer;
+    QLabel *m_setDescLabel;
+    QPushButton *m_readSetting;
+    QPushButton *m_restoreSetting;
+    QTableWidget *m_settingView;
+    QLabel *m_settingSummary;
+    QSpinBox *m_parallelSpin;
+    QLabel *m_preview;
+    QPushButton *m_execute;
+    QPushButton *m_cancel;
+    QComboBox *m_filterStatusCombo;
+    QComboBox *m_filterDeviceCombo;
+    QPushButton *m_retryBtn;
+    QPushButton *m_export;
+    QTableView *m_table;
+    QProgressBar *m_progress;
+    QLabel *m_summary;
 };
-
-#endif // BATCHTOOLDIALOG_H

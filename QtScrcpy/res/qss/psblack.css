@@ -716,6 +716,143 @@ QTabBar::tab:disabled {
     color: #6b6b6b;
 }
 
+/* Only the tool dialogs have a persistent primary action. */
+BatchToolDialog QLabel, LanScanDialog QLabel,
+BatchToolDialog QScrollArea, BatchToolDialog QSplitter {
+    border: none;
+}
+
+BatchToolDialog QPushButton, LanScanDialog QPushButton {
+    background: #343434;
+    border: 1px solid #505050;
+    border-radius: 5px;
+    padding: 0 10px;
+    min-height: 27px;
+}
+
+BatchToolDialog QPushButton:hover, LanScanDialog QPushButton:hover {
+    background: #414141;
+    border-color: #707070;
+}
+
+BatchToolDialog QTabBar#appPages::tab {
+    background: transparent;
+    min-height: 26px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 4px;
+}
+
+BatchToolDialog QTabBar#appPages::tab:hover {
+    background: #353535;
+}
+
+BatchToolDialog QTabBar#appPages::tab:selected {
+    color: #a5d9ff;
+    background: #174769;
+}
+
+QWidget#installedApps QFrame#appSummary {
+    background: #252525;
+    border: 1px solid #414141;
+    border-radius: 5px;
+}
+
+QWidget#installedApps QFrame#appDivider {
+    background: #404040;
+    border: none;
+}
+
+QWidget#installedApps QFrame#appSummary QLineEdit {
+    background: transparent;
+    border: none;
+    padding: 0;
+    min-height: 0;
+    color: #f2f2f2;
+}
+
+QWidget#installedApps QFrame#appSummary QLineEdit#appTitle {
+    font-weight: bold;
+    font-size: 15px;
+}
+
+QWidget#installedApps QFrame#appSummary QLineEdit#appPackage,
+QWidget#installedApps QLabel#appFieldName, QWidget#installedApps QLabel#appNotice {
+    color: #b6bcc4;
+}
+
+QWidget#installedApps QFrame#appSummary QLineEdit#appStatus[enabledApp="true"] {
+    color: #71d9ab;
+}
+
+QDialog#appComparison QTableView#matrix::item:selected:!active,
+QDialog#deviceManager QTableView#savedDevices::item:selected:!active,
+QWidget#installedApps QTableView#catalogTable::item:selected:!active {
+    background: #184568;
+    color: #ffffff;
+}
+
+BatchToolDialog QComboBox#deviceConnection, BatchToolDialog QComboBox#managedConnection,
+BatchToolDialog QComboBox#catalogDevice, BatchToolDialog QComboBox#catalogFilter {
+    padding: 0 22px 0 6px;
+}
+
+BatchToolDialog QComboBox#deviceConnection::drop-down, BatchToolDialog QComboBox#managedConnection::drop-down,
+BatchToolDialog QComboBox#catalogDevice::drop-down, BatchToolDialog QComboBox#catalogFilter::drop-down {
+    width: 21px;
+}
+
+BatchToolDialog QPushButton#appActions:enabled,
+BatchToolDialog QPushButton#execute:enabled, LanScanDialog QPushButton#startScan:enabled,
+LanScanDialog QPushButton#connectSelected:enabled {
+    background: #006bbc;
+    border-color: #1886dc;
+}
+
+BatchToolDialog QPushButton#appActions:hover,
+BatchToolDialog QPushButton#execute:hover, LanScanDialog QPushButton#startScan:hover,
+LanScanDialog QPushButton#connectSelected:hover {
+    background: #0078d4;
+}
+
+BatchToolDialog QPushButton:disabled, LanScanDialog QPushButton:disabled {
+    color: #919191;
+    background: #292929;
+    border-color: #3a3a3a;
+}
+
+/* Keep the same content rectangle while focused, pressed or toggled. */
+BatchToolDialog QPushButton:checked, LanScanDialog QPushButton:checked {
+    background: #174769;
+    border-color: #3994d7;
+}
+
+BatchToolDialog QPushButton:pressed, LanScanDialog QPushButton:pressed {
+    background: #24445b;
+    padding: 0 10px;
+}
+
+BatchToolDialog QPushButton:focus, LanScanDialog QPushButton:focus {
+    border: 1px solid #70bbff;
+    padding: 0 10px;
+}
+
+BatchToolDialog QLabel#selection, BatchToolDialog QLabel#planCount {
+    font-weight: bold;
+}
+
+BatchToolDialog QTableView#deviceSummary::item:selected:!active {
+    background: #16496d;
+}
+
+BatchToolDialog QLabel#fileHint, BatchToolDialog QLabel#settingHelp {
+    color: #c3c3c3;
+}
+
+BatchToolDialog QLabel#appWarning, LanScanDialog QLabel#warning {
+    color: #ffbe7a;
+}
+
 QSplitter::handle {
     background: #3f3f3f;
 }

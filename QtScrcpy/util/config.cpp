@@ -384,6 +384,7 @@ void Config::setNickName(const QString &serial, const QString &name)
     m_userData->setValue(SERIAL_NICK_NAME_KEY, name);
     m_userData->endGroup();
     m_userData->sync();
+    emit nickNameChanged(serial, name);
 }
 
 QString Config::getNickName(const QString &serial)

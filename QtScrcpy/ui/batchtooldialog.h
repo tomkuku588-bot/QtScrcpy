@@ -193,6 +193,7 @@ private:
     int m_failed = 0;
     int m_canceled = 0;
     bool m_running = false;
+    bool m_restoringUi = false; // guard: restoring must not write back defaults
 };
 
 #endif // BATCHTOOLDIALOG_H

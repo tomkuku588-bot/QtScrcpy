@@ -1576,6 +1576,11 @@ void BatchToolDialog::showDeviceInfo()
 
 void BatchToolDialog::saveUiState()
 {
+    if (m_restoringUi) {
+        // applying the restored parallel/splitter emits change signals; writing
+        // back here would clobber the not-yet-restored fields with defaults
+        return;
+    }
     Config &c = Config::getInstance();
     c.setBatchUiValue("Size", size());
     QVariantList sizes;
@@ -1592,14 +1597,22 @@ void BatchToolDialog::saveUiState()
 
 void BatchToolDialog::restoreUiState()
 {
+    m_restoringUi = true;
     Config &c = Config::getInstance();
+    // snapshot everything first: widgets emit change signals while being filled
     const QSize sz = c.getBatchUiValue("Size").toSize();
+    const QVariantList sizes = c.getBatchUiValue("Split").toList();
+    const int parallel = c.getBatchUiValue("Parallel", 4).toInt();
+    const QStringList hist = c.getBatchUiValue("PkgHistory").toStringList();
+    const QString remote = c.getBatchUiValue("RemoteDir").toString();
+    const QString ns = c.getBatchUiValue("SetNs").toString();
+    const QString key = c.getBatchUiValue("SetKey").toString();
+    const QString val = c.getBatchUiValue("SetValue").toString();
     if (sz.isValid() && sz.width() >= 700 && sz.height() >= 500) {
         // migrate pre-layout-rework sizes: the option panel needs more room now
         const int availH2 = QGuiApplication::primaryScreen()->availableGeometry().height();
         resize(qMax(sz.width(), 820), qBound(700, qMax(sz.height(), 1000), availH2 - 20));
     }
-    const QVariantList sizes = c.getBatchUiValue("Split").toList();
     if (sizes.size() == 2) {
         // never restore a top pane so short that the primary action buttons fold away
         QScrollArea *sa = qobject_cast<QScrollArea *>(m_splitter->widget(0));
@@ -1607,23 +1620,18 @@ void BatchToolDialog::restoreUiState()
         const int top = qMax(sizes.at(0).toInt(), need);
         m_splitter->setSizes(QList<int>() << top << sizes.at(1).toInt());
     }
-    const int parallel = c.getBatchUiValue("Parallel", 4).toInt();
     m_parallelSpin->setValue(qBound(1, parallel, 16));
-    const QStringList hist = c.getBatchUiValue("PkgHistory").toStringList();
     for (const QString &h : hist) {
         if (!h.isEmpty() && m_pkgCombo->findText(h) < 0) {
             m_pkgCombo->addItem(h);
         }
     }
-    const QString remote = c.getBatchUiValue("RemoteDir").toString();
     if (!remote.isEmpty()) {
         m_remotePathEdit->setText(remote);
     }
-    const QString ns = c.getBatchUiValue("SetNs").toString();
     if (!ns.isEmpty()) {
         m_setNsCombo->setCurrentText(ns);
     }
-    const QString key = c.getBatchUiValue("SetKey").toString();
     if (!key.isEmpty()) {
         const int ki = m_setKeyCombo->findData(key);
         if (ki >= 0) {
@@ -1632,8 +1640,8 @@ void BatchToolDialog::restoreUiState()
             m_setKeyCombo->setEditText(key);
         }
     }
-    const QString val = c.getBatchUiValue("SetValue").toString();
     if (!val.isEmpty()) {
         m_setValueEdit->setText(val);
     }
+    m_restoringUi = false;
 }

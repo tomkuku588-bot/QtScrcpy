@@ -960,8 +960,64 @@
         <translation>在所有勾选设备上应用该系统设置</translation>
     </message>
     <message>
-        <source>Double-click a row to view the full output</source>
-        <translation>双击行查看完整输出</translation>
+        <source>Double-click a row to view the full output; right-click to retry</source>
+        <translation>双击行查看完整输出；右键可重试失败项</translation>
+    </message>
+    <message>
+        <source>Retry Failed (%1)</source>
+        <translation>重试失败项（%1）</translation>
+    </message>
+    <message>
+        <source>Tries</source>
+        <translation>尝试</translation>
+    </message>
+    <message>
+        <source>Executed %1 time(s)</source>
+        <translation>已执行 %1 次</translation>
+    </message>
+    <message>
+        <source>Re-run the failed rows currently visible (Ctrl+R); files and packages stay the same, the push directory and install options are taken from the current settings</source>
+        <translation>重试当前筛选下可见的失败项（Ctrl+R）：设备与文件/包名不变，推送目录、安装参数按当前设置执行；离线设备会跳过</translation>
+    </message>
+    <message>
+        <source>No failed task to retry.</source>
+        <translation>没有可重试的失败项。</translation>
+    </message>
+    <message>
+        <source>Retrying %1 task(s)...</source>
+        <translation>正在重试 %1 项...</translation>
+    </message>
+    <message>
+        <source>Retry finished: %1 succeeded, %2 still failed</source>
+        <translation>重试完成：成功 %1 项，仍失败 %2 项</translation>
+    </message>
+    <message>
+        <source>Skipped %1 task(s): device offline</source>
+        <translation>已跳过 %1 项：设备离线，请先重连设备</translation>
+    </message>
+    <message>
+        <source>Device offline, not retried</source>
+        <translation>设备离线，未重试</translation>
+    </message>
+    <message>
+        <source>Retry this row</source>
+        <translation>重试此项</translation>
+    </message>
+    <message>
+        <source>Retry selected failed rows (%1)</source>
+        <translation>重试选中的失败项（%1）</translation>
+    </message>
+    <message>
+        <source>Retry failed rows of this device (%1)</source>
+        <translation>重试该设备的失败项（%1）</translation>
+    </message>
+    <message>
+        <source>View full output</source>
+        <translation>查看完整输出</translation>
+    </message>
+    <message>
+        <source>Copy detail</source>
+        <translation>复制详情</translation>
     </message>
     <message>
         <source>No setting key specified.</source>

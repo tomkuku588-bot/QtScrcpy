@@ -60,6 +60,7 @@ private slots:
     void onStartSettings();
     void onCancel();
     void onFetchForegroundPkg();
+    void onRetryFailed();
 
 private:
     enum class TaskType { Push, Install, Uninstall, ClearData, ClearCache, Settings };
@@ -71,6 +72,15 @@ private:
         QString localPath; // file path, package name, or settings value payload
         TaskType type = TaskType::Push;
         int row = -1; // row in the result table
+        // execution options captured when the task is queued, so a retry replays
+        // the same command with the options shown at that moment
+        QString remoteDir;
+        QStringList installFlags;
+        QString setNs;
+        QString setKey;
+        QString setValue;
+        bool keepData = false;
+        int attempts = 0; // how often this row has been executed (1 = first run)
     };
 
     struct DeviceWorker
@@ -127,6 +137,13 @@ private:
     QStringList packageList() const;
     void rememberPackage(const QString &text);
     QString currentSettingKey() const;
+    // retry support
+    void fillTaskOptions(Task *task) const;
+    QList<int> failedRows(bool visibleOnly) const;
+    void retryRows(const QList<int> &rows);
+    void updateRetryButton();
+    void showResultMenu(const QPoint &pos);
+    void showRowDetail(int row);
 
     // devices
     QListWidget *m_deviceList = nullptr;
@@ -171,7 +188,12 @@ private:
     QComboBox *m_filterStatusCombo = nullptr;
     QComboBox *m_filterDeviceCombo = nullptr;
     QPushButton *m_exportResultBtn = nullptr;
+    QPushButton *m_retryBtn = nullptr;
     QHash<int, QString> m_fullDetail; // row -> untruncated output
+    QHash<int, Task> m_rowTask;       // row -> replayable task record
+    QList<int> m_retryRows;           // rows of the current retry round
+    bool m_retryRun = false;
+    int m_retrySkipped = 0;
     // progress
     QProgressBar *m_progress = nullptr;
     QLabel *m_summaryLabel = nullptr;
@@ -185,8 +207,6 @@ private:
     QHash<QString, qsc::AdbProcess *> m_infoAdb; // serial -> info probe
     QHash<QString, DeviceInfo> m_info;          // serial -> collected info
     QTimer *m_autoRefreshTimer = nullptr;
-    QStringList m_installFlags;
-    QString m_remoteDir;
     QString m_lastDir; // last browsed location for Add Files/Folder dialogs
     int m_total = 0;
     int m_done = 0;

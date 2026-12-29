@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDir>
@@ -16,6 +17,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProgressBar>
@@ -305,10 +307,13 @@ void BatchToolDialog::initUi()
                                                 << tr("Success") << tr("Failed") << tr("Canceled"));
     m_filterDeviceCombo = new QComboBox(this);
     m_filterDeviceCombo->addItem(tr("All devices"));
+    m_retryBtn = new QPushButton(tr("Retry Failed (%1)").arg(0), this);
+    m_retryBtn->setEnabled(false);
     m_exportResultBtn = new QPushButton(tr("Export CSV"), this);
     filterRow->addWidget(m_filterStatusCombo);
     filterRow->addWidget(m_filterDeviceCombo);
     filterRow->addStretch();
+    filterRow->addWidget(m_retryBtn);
     filterRow->addWidget(m_exportResultBtn);
     // filter bar lives with the result table, outside the scrolling option panel
     QWidget *bottomPanel = new QWidget(this);
@@ -317,12 +322,13 @@ void BatchToolDialog::initUi()
     bottomLayout->setSpacing(8);
     bottomLayout->addLayout(filterRow);
 
-    m_resultTable = new QTableWidget(0, 5, this);
+    m_resultTable = new QTableWidget(0, 6, this);
     QStringList headers;
-    headers << tr("Device") << tr("File / Target") << tr("Action") << tr("Status") << tr("Detail");
+    headers << tr("Device") << tr("File / Target") << tr("Action") << tr("Status") << tr("Detail") << tr("Tries");
     m_resultTable->setHorizontalHeaderLabels(headers);
     m_resultTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_resultTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_resultTable->setContextMenuPolicy(Qt::CustomContextMenu);
     m_resultTable->verticalHeader()->setVisible(false);
     QHeaderView *header = m_resultTable->horizontalHeader();
     header->setSectionResizeMode(0, QHeaderView::ResizeToContents);
@@ -330,6 +336,7 @@ void BatchToolDialog::initUi()
     header->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(4, QHeaderView::Stretch);
+    header->setSectionResizeMode(5, QHeaderView::ResizeToContents);
     m_resultTable->setColumnWidth(1, 260);
     m_resultTable->setMinimumHeight(160);
     bottomLayout->addWidget(m_resultTable, 1);
@@ -372,6 +379,8 @@ void BatchToolDialog::initUi()
     connect(m_setBtn, &QPushButton::clicked, this, &BatchToolDialog::onStartSettings);
     connect(m_cancelBtn, &QPushButton::clicked, this, &BatchToolDialog::onCancel);
     connect(m_exportResultBtn, &QPushButton::clicked, this, &BatchToolDialog::exportResultCsv);
+    connect(m_retryBtn, &QPushButton::clicked, this, &BatchToolDialog::onRetryFailed);
+    connect(m_resultTable, &QTableWidget::customContextMenuRequested, this, &BatchToolDialog::showResultMenu);
     connect(m_filterStatusCombo, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
             this, [this](int) { applyResultFilter(); });
     connect(m_filterDeviceCombo, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
@@ -387,16 +396,7 @@ void BatchToolDialog::initUi()
         m_setNsCombo->setToolTip(namespaceHint(m_setNsCombo->currentText()));
         refreshSettingDesc();
     });
-    connect(m_resultTable, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
-        QMessageBox box(this);
-        box.setWindowTitle(tr("Task Detail"));
-        box.setText(QString("%1  %2  %3")
-                        .arg(m_resultTable->item(row, 0)->text(),
-                             m_resultTable->item(row, 2)->text(),
-                             m_resultTable->item(row, 3)->text()));
-        box.setDetailedText(m_fullDetail.value(row));
-        box.exec();
-    });
+    connect(m_resultTable, &QTableWidget::cellDoubleClicked, this, [this](int row, int) { showRowDetail(row); });
     connect(m_splitter, &QSplitter::splitterMoved, this, [this](int, int) { saveUiState(); });
     connect(m_parallelSpin, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this, [this](int) { saveUiState(); });
@@ -419,6 +419,8 @@ void BatchToolDialog::initUi()
             onStartSettings();
         }
     });
+    QShortcut *ctrlRetry = new QShortcut(QKeySequence(Qt::CTRL + Qt::Key_R), this);
+    connect(ctrlRetry, &QShortcut::activated, this, &BatchToolDialog::onRetryFailed);
 
     // consistent 8px spacing scale and readable lists
     mainLayout->setSpacing(8);
@@ -451,6 +453,7 @@ void BatchToolDialog::initUi()
     m_clearCacheBtn->setMinimumHeight(32);
     m_setBtn->setMinimumHeight(32);
     m_fgPkgBtn->setMinimumHeight(32);
+    m_retryBtn->setMinimumHeight(32); // recovery action, keep it easy to hit
     // secondary buttons share one calmer height so rows do not look packed
     for (QPushButton *b : { m_refreshBtn, m_selectAllBtn, m_clearSelBtn, m_infoBtn,
                             m_addFilesBtn, m_addFolderBtn, m_removeFilesBtn, m_clearFilesBtn,
@@ -468,8 +471,10 @@ void BatchToolDialog::initUi()
     m_clearCacheBtn->setToolTip(tr("Clear app cache on every checked device"));
     m_setBtn->setToolTip(tr("Apply the system setting on every checked device"));
     m_cancelBtn->setToolTip(tr("Cancel running and queued tasks"));
+    m_retryBtn->setToolTip(tr("Re-run the failed rows currently visible (Ctrl+R); files and packages stay the same, "
+                              "the push directory and install options are taken from the current settings"));
     m_deviceList->setToolTip(tr("Double-click a row to toggle its check state"));
-    m_resultTable->setToolTip(tr("Double-click a row to view the full output"));
+    m_resultTable->setToolTip(tr("Double-click a row to view the full output; right-click to retry"));
 
     applySettingsPreset(0);
     updateActionButtons();
@@ -869,23 +874,6 @@ void BatchToolDialog::startTasks(TaskType type)
                 type == TaskType::Install ? tr("No APK files in the list.") : tr("No files to send."));
             return;
         }
-        m_remoteDir = m_remotePathEdit->text().trimmed();
-        if (m_remoteDir.isEmpty()) {
-            m_remoteDir = "/sdcard/";
-        }
-        if (!m_remoteDir.endsWith('/')) {
-            m_remoteDir += '/';
-        }
-        m_installFlags.clear();
-        if (m_installRCheck->isChecked()) {
-            m_installFlags << "-r";
-        }
-        if (m_installGCheck->isChecked()) {
-            m_installFlags << "-g";
-        }
-        if (m_installDCheck->isChecked()) {
-            m_installFlags << "-d";
-        }
         actionText = (type == TaskType::Push) ? tr("Push") : tr("Install");
     }
 
@@ -893,6 +881,10 @@ void BatchToolDialog::startTasks(TaskType type)
     m_workers.clear();
     m_resultTable->setRowCount(0);
     m_fullDetail.clear();
+    m_rowTask.clear();
+    m_retryRows.clear();
+    m_retryRun = false;
+    m_retrySkipped = 0;
     m_total = serials.size() * payloads.size();
     m_done = 0;
     m_failed = 0;
@@ -909,11 +901,12 @@ void BatchToolDialog::startTasks(TaskType type)
             task.localPath = payload;
             task.type = type;
             task.row = m_resultTable->rowCount();
+            fillTaskOptions(&task);
             m_resultTable->insertRow(task.row);
             m_resultTable->setItem(task.row, 0, new QTableWidgetItem(serial));
             QString target;
             if (type == TaskType::Settings) {
-                target = m_setNs + "/" + m_setKey;
+                target = task.setNs + "/" + task.setKey;
             } else if (type == TaskType::Push || type == TaskType::Install) {
                 target = QDir::toNativeSeparators(payload);
             } else {
@@ -925,6 +918,8 @@ void BatchToolDialog::startTasks(TaskType type)
             m_resultTable->setItem(task.row, 2, new QTableWidgetItem(actionText));
             m_resultTable->setItem(task.row, 3, new QTableWidgetItem());
             m_resultTable->setItem(task.row, 4, new QTableWidgetItem());
+            m_resultTable->setItem(task.row, 5, new QTableWidgetItem("0"));
+            m_rowTask.insert(task.row, task);
             setTaskState(task.row, TaskState::Waiting, "");
             worker->queue.enqueue(task);
         }
@@ -962,10 +957,16 @@ void BatchToolDialog::pumpWorkers()
 
 void BatchToolDialog::startNext(DeviceWorker *worker)
 {
-    const Task task = worker->queue.dequeue();
+    Task task = worker->queue.dequeue();
+    ++task.attempts;
+    m_rowTask.insert(task.row, task);
     worker->current = task;
     worker->busy = true;
     worker->mkdirPhase = false;
+    if (QTableWidgetItem *tries = m_resultTable->item(task.row, 5)) {
+        tries->setText(QString::number(task.attempts));
+        tries->setToolTip(tr("Executed %1 time(s)").arg(task.attempts));
+    }
     setTaskState(task.row, TaskState::Running, "");
 
     qsc::AdbProcess *adb = new qsc::AdbProcess(this);
@@ -976,15 +977,15 @@ void BatchToolDialog::startNext(DeviceWorker *worker)
     if (task.type == TaskType::Push) {
         // ensure the target directory exists before pushing
         worker->mkdirPhase = true;
-        adb->execute(task.serial, QStringList() << "shell" << "mkdir" << "-p" << m_remoteDir);
+        adb->execute(task.serial, QStringList() << "shell" << "mkdir" << "-p" << task.remoteDir);
     } else if (task.type == TaskType::Install) {
         QStringList args;
-        args << "install" << m_installFlags << task.localPath;
+        args << "install" << task.installFlags << task.localPath;
         adb->execute(task.serial, args);
     } else if (task.type == TaskType::Uninstall) {
         QStringList args;
         args << "shell" << "pm" << "uninstall";
-        if (m_uninstallKCheck->isChecked()) {
+        if (task.keepData) {
             args << "-k";
         }
         args << task.localPath;
@@ -994,7 +995,7 @@ void BatchToolDialog::startNext(DeviceWorker *worker)
     } else if (task.type == TaskType::ClearCache) {
         adb->execute(task.serial, QStringList() << "shell" << "pm" << "clear" << "--cache-only" << task.localPath);
     } else {
-        adb->execute(task.serial, QStringList() << "shell" << "settings" << "put" << m_setNs << m_setKey << m_setValue);
+        adb->execute(task.serial, QStringList() << "shell" << "settings" << "put" << task.setNs << task.setKey << task.setValue);
     }
 }
 
@@ -1015,7 +1016,7 @@ void BatchToolDialog::onWorkerResult(DeviceWorker *worker, qsc::AdbProcess::ADB_
             finishTask(worker, false, friendlyError(err.isEmpty() ? adb->getStdOut() : err));
             return;
         }
-        adb->push(worker->current.serial, worker->current.localPath, m_remoteDir);
+        adb->push(worker->current.serial, worker->current.localPath, worker->current.remoteDir);
         return;
     }
     bool success = (result == qsc::AdbProcess::AER_SUCCESS_EXEC);
@@ -1036,7 +1037,7 @@ void BatchToolDialog::onWorkerResult(DeviceWorker *worker, qsc::AdbProcess::ADB_
     m_fullDetail.insert(worker->current.row, raw);
     QString detail = success ? raw : friendlyError(raw);
     if (success && type == TaskType::Settings) {
-        detail = m_setNs + "/" + m_setKey + "=" + m_setValue;
+        detail = worker->current.setNs + "/" + worker->current.setKey + "=" + worker->current.setValue;
     }
     finishTask(worker, success, detail.trimmed());
 }
@@ -1113,7 +1114,25 @@ void BatchToolDialog::checkComplete()
         }
     }
     setRunning(false);
-    m_summaryLabel->setText(tr("Done: %1 succeeded, %2 failed").arg(m_done - m_failed).arg(m_failed));
+    if (m_retryRun) {
+        int ok = 0;
+        int bad = 0;
+        for (int row : m_retryRows) {
+            if (taskState(row) == TaskState::Success) {
+                ++ok;
+            } else if (taskState(row) == TaskState::Failed) {
+                ++bad;
+            }
+        }
+        QString msg = tr("Retry finished: %1 succeeded, %2 still failed").arg(ok).arg(bad);
+        if (m_retrySkipped > 0) {
+            msg += "  ·  " + tr("Skipped %1 task(s): device offline").arg(m_retrySkipped);
+        }
+        m_summaryLabel->setText(msg);
+        m_retryRun = false;
+    } else {
+        m_summaryLabel->setText(tr("Done: %1 succeeded, %2 failed").arg(m_done - m_failed).arg(m_failed));
+    }
     QApplication::beep();
     updateDeviceQueueCounts();
 }
@@ -1195,6 +1214,7 @@ void BatchToolDialog::updateActionButtons()
     m_setBtn->setEnabled(!m_running && hasSelection && !currentSettingKey().isEmpty());
     m_fgPkgBtn->setEnabled(!m_running && hasSelection && !m_fgAdb);
     m_exportResultBtn->setEnabled(m_resultTable->rowCount() > 0);
+    updateRetryButton();
 }
 
 void BatchToolDialog::updateDeviceCount()
@@ -1314,6 +1334,7 @@ void BatchToolDialog::applyResultFilter()
         }
         m_resultTable->setRowHidden(row, hide);
     }
+    updateRetryButton(); // the retry count follows the current filter
 }
 
 void BatchToolDialog::exportResultCsv()
@@ -1330,16 +1351,232 @@ void BatchToolDialog::exportResultCsv()
     QTextStream ts(&f);
     ts.setCodec("UTF-8");
     ts.setGenerateByteOrderMark(true);
-    ts << "Device,File/Target,Action,Status,Detail\n";
+    ts << "Device,File/Target,Action,Status,Detail,Tries\n";
     for (int row = 0; row < m_resultTable->rowCount(); ++row) {
         ts << csvEscape(m_resultTable->item(row, 0)->text()) << ','
            << csvEscape(m_resultTable->item(row, 1)->text()) << ','
            << csvEscape(m_resultTable->item(row, 2)->text()) << ','
            << csvEscape(m_resultTable->item(row, 3)->text()) << ','
-           << csvEscape(m_fullDetail.value(row, m_resultTable->item(row, 4)->text())) << '\n';
+           << csvEscape(m_fullDetail.value(row, m_resultTable->item(row, 4)->text())) << ','
+           << csvEscape(m_resultTable->item(row, 5) ? m_resultTable->item(row, 5)->text() : QString()) << '\n';
     }
     f.close();
     m_summaryLabel->setText(tr("Exported: %1").arg(path));
+}
+
+void BatchToolDialog::fillTaskOptions(Task *task) const
+{
+    if (!task) {
+        return;
+    }
+    if (task->type == TaskType::Push || task->type == TaskType::Install) {
+        QString dir = m_remotePathEdit->text().trimmed();
+        if (dir.isEmpty()) {
+            dir = "/sdcard/";
+        }
+        if (!dir.endsWith('/')) {
+            dir += '/';
+        }
+        task->remoteDir = dir;
+        task->installFlags.clear();
+        if (m_installRCheck->isChecked()) {
+            task->installFlags << "-r";
+        }
+        if (m_installGCheck->isChecked()) {
+            task->installFlags << "-g";
+        }
+        if (m_installDCheck->isChecked()) {
+            task->installFlags << "-d";
+        }
+    } else if (task->type == TaskType::Settings) {
+        task->setNs = m_setNsCombo->currentText().trimmed();
+        task->setKey = currentSettingKey();
+        task->setValue = m_setValueEdit->text().trimmed();
+    } else {
+        task->keepData = m_uninstallKCheck->isChecked();
+    }
+}
+
+QList<int> BatchToolDialog::failedRows(bool visibleOnly) const
+{
+    QList<int> rows;
+    for (int row = 0; row < m_resultTable->rowCount(); ++row) {
+        if (taskState(row) != TaskState::Failed || !m_rowTask.contains(row)) {
+            continue;
+        }
+        if (visibleOnly && m_resultTable->isRowHidden(row)) {
+            continue;
+        }
+        rows << row;
+    }
+    return rows;
+}
+
+void BatchToolDialog::updateRetryButton()
+{
+    const int n = failedRows(true).size();
+    m_retryBtn->setText(tr("Retry Failed (%1)").arg(n));
+    m_retryBtn->setEnabled(!m_running && !anyBusy() && n > 0);
+}
+
+void BatchToolDialog::onRetryFailed()
+{
+    retryRows(failedRows(true));
+}
+
+void BatchToolDialog::retryRows(const QList<int> &rows)
+{
+    if (m_running || anyBusy()) {
+        return;
+    }
+    QList<int> wanted;
+    for (int row : rows) {
+        if (row >= 0 && row < m_resultTable->rowCount() && taskState(row) == TaskState::Failed
+            && m_rowTask.contains(row) && !wanted.contains(row)) {
+            wanted << row;
+        }
+    }
+    if (wanted.isEmpty()) {
+        m_summaryLabel->setText(tr("No failed task to retry."));
+        return;
+    }
+    QSet<QString> online;
+    for (int i = 0; i < m_deviceList->count(); ++i) {
+        QListWidgetItem *item = m_deviceList->item(i);
+        if (item->flags() & Qt::ItemIsEnabled) {
+            online.insert(item->data(Qt::UserRole).toString());
+        }
+    }
+    // watching a "failed only" filter would hide the rows as soon as they re-run
+    if (m_filterStatusCombo->currentIndex() == 4) {
+        m_filterStatusCombo->setCurrentIndex(0);
+    }
+
+    qDeleteAll(m_workers);
+    m_workers.clear();
+    QHash<QString, DeviceWorker *> bySerial;
+    QList<int> queued;
+    int skipped = 0;
+    for (int row : wanted) {
+        Task task = m_rowTask.value(row);
+        if (!online.contains(task.serial)) {
+            // keep the row failed and say why, instead of failing again blindly
+            ++skipped;
+            const QString hint = tr("Device offline, not retried");
+            QString detail = m_resultTable->item(row, 4) ? m_resultTable->item(row, 4)->text() : QString();
+            if (!detail.contains(hint)) {
+                detail = detail.isEmpty() ? hint : detail + "  ·  " + hint;
+            }
+            setTaskState(row, TaskState::Failed, detail);
+            continue;
+        }
+        // same device + same file/package, options re-read so a corrected
+        // directory or a newly ticked install flag takes effect on the retry
+        fillTaskOptions(&task);
+        if (task.type == TaskType::Settings && m_resultTable->item(row, 1)) {
+            m_resultTable->item(row, 1)->setText(task.setNs + "/" + task.setKey);
+        }
+        --m_done;
+        --m_failed;
+        m_rowTask.insert(row, task);
+        DeviceWorker *worker = bySerial.value(task.serial, nullptr);
+        if (!worker) {
+            worker = new DeviceWorker();
+            worker->serial = task.serial;
+            bySerial.insert(task.serial, worker);
+            m_workers.append(worker);
+        }
+        worker->queue.enqueue(task);
+        queued << row;
+        setTaskState(row, TaskState::Waiting, "");
+    }
+    m_retrySkipped = skipped;
+    m_retryRows = queued;
+    if (queued.isEmpty()) {
+        m_retryRun = false;
+        m_summaryLabel->setText(tr("Skipped %1 task(s): device offline").arg(skipped));
+        updateRetryButton();
+        return;
+    }
+    m_retryRun = true;
+    m_progress->setRange(0, m_total);
+    m_progress->setValue(m_done);
+    setRunning(true);
+    m_summaryLabel->setText(tr("Retrying %1 task(s)...").arg(queued.size()));
+    updateDeviceQueueCounts();
+    pumpWorkers();
+}
+
+void BatchToolDialog::showRowDetail(int row)
+{
+    if (row < 0 || row >= m_resultTable->rowCount()) {
+        return;
+    }
+    QMessageBox box(this);
+    box.setWindowTitle(tr("Task Detail"));
+    box.setText(QString("%1  %2  %3")
+                    .arg(m_resultTable->item(row, 0)->text(),
+                         m_resultTable->item(row, 2)->text(),
+                         m_resultTable->item(row, 3)->text()));
+    box.setDetailedText(m_fullDetail.value(row));
+    box.exec();
+}
+
+void BatchToolDialog::showResultMenu(const QPoint &pos)
+{
+    QTableWidgetItem *item = m_resultTable->itemAt(pos);
+    if (!item) {
+        return;
+    }
+    const int row = item->row();
+    const bool idle = !m_running && !anyBusy();
+    QMenu menu(this);
+    QAction *retryOne = menu.addAction(tr("Retry this row"));
+    retryOne->setEnabled(idle && taskState(row) == TaskState::Failed);
+
+    QList<int> selRows;
+    for (QTableWidgetItem *s : m_resultTable->selectedItems()) {
+        if (!selRows.contains(s->row())) {
+            selRows << s->row();
+        }
+    }
+    int selFailed = 0;
+    for (int r : selRows) {
+        if (taskState(r) == TaskState::Failed) {
+            ++selFailed;
+        }
+    }
+    QAction *retrySel = menu.addAction(tr("Retry selected failed rows (%1)").arg(selFailed));
+    retrySel->setEnabled(idle && selFailed > 0);
+
+    const QString serial = m_resultTable->item(row, 0)->text();
+    QList<int> devRows;
+    for (int r = 0; r < m_resultTable->rowCount(); ++r) {
+        if (m_resultTable->item(r, 0)->text() == serial && taskState(r) == TaskState::Failed) {
+            devRows << r;
+        }
+    }
+    QAction *retryDev = menu.addAction(tr("Retry failed rows of this device (%1)").arg(devRows.size()));
+    retryDev->setEnabled(idle && !devRows.isEmpty());
+    menu.addSeparator();
+    QAction *detailAct = menu.addAction(tr("View full output"));
+    QAction *copyAct = menu.addAction(tr("Copy detail"));
+
+    QAction *chosen = menu.exec(m_resultTable->viewport()->mapToGlobal(pos));
+    if (!chosen) {
+        return;
+    }
+    if (chosen == retryOne) {
+        retryRows(QList<int>() << row);
+    } else if (chosen == retrySel) {
+        retryRows(selRows);
+    } else if (chosen == retryDev) {
+        retryRows(devRows);
+    } else if (chosen == copyAct) {
+        QApplication::clipboard()->setText(m_fullDetail.value(row, m_resultTable->item(row, 4)->text()));
+    } else if (chosen == detailAct) {
+        showRowDetail(row);
+    }
 }
 
 QString BatchToolDialog::currentSettingKey() const

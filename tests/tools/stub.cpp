@@ -35,6 +35,47 @@ int main(int argc, char **argv)
     } else if (cmd == "connect 192.0.2.19:5555") {
         data.setValue("wireless", true);
         printf("connected to 192.0.2.19:5555\n");
+    } else if (cmd.endsWith("# qsc:list")) {
+        if (qEnvironmentVariableIsSet("TEST_SLOW_FILES"))
+            QThread::msleep(2000);
+        static const char entries[] = "./Download\0./DCIM\0./Documents\0./Movies\0./Music\0./Pictures\0./设备清单.csv\0\0"
+                                      "41f9 0 1796990400 1 27\n41f9 0 1796600400 2 27\n41f9 0 1795990400 3 27\n"
+                                      "41f9 0 1796990456 4 27\n41f9 0 1796090400 5 27\n41f9 0 1796090400 6 27\n"
+                                      "81a4 4096 1796990400 7 27\nQSCEND\0";
+        fwrite(entries, 1, sizeof(entries) - 1, stdout);
+    } else if (cmd.contains("__qsc_audit__")) {
+        if (qEnvironmentVariableIsSet("TEST_SLOW"))
+            QThread::msleep(3500);
+        const bool beta = serial == "beta";
+        printf("__qsc_audit__\n");
+        if (qEnvironmentVariableIsSet("TEST_PARTIAL"))
+            return 0;
+        if (qEnvironmentVariableIsSet("TEST_SAME_DEVICE") && !beta)
+            printf("boot=8a023012-a240-4157-9a54-64bcfd402112\n");
+        if (cmd.contains("dumpsys battery"))
+            printf(
+                "level: %d\nscale: 100\ntemperature: %d\nMemTotal: 4194304 kB\nMemAvailable: 524288 kB\n"
+                "/dev/block/test 16777216 8388608 8388608 50%% /data\n",
+                beta ? 15 : 83,
+                beta ? 468 : 304);
+        if (cmd.contains("ntp_server"))
+            printf(
+                "ntp=%s\nautomatic=%d\nzone=Asia/Shanghai\nclock=%lld\n",
+                data.value(serial + "/global/ntp_server", beta ? "time.example.org" : "ntp.aliyun.com").toString().toUtf8().constData(),
+                data.value(serial + "/global/auto_time", beta ? 0 : 1).toInt(),
+                static_cast<long long>(QDateTime::currentSecsSinceEpoch() + (beta ? 93 : 1)));
+        if (cmd.contains("screen_brightness"))
+            printf("brightness=128\ntimeout=60000\nwindow=1.0\ntransition=1.0\nanimator=1.0\nproxy=null\n");
+        if (cmd.contains("__network_ok__"))
+            printf("1: wlan0 inet 192.0.2.8/24 scope global wlan0\n__network_ok__\n");
+        if (cmd.contains("__installed__")) {
+            printf("__installed__\npackage:android\npackage:com.example.helper\npackage:com.example.helper.audio\n__installed_ok__\n"
+                   "__enabled__\npackage:android\npackage:com.example.helper.audio\n");
+            if (!beta)
+                printf("package:com.example.helper\n");
+            printf("__enabled_ok__\n__version__\nversionCode=%s minSdk=21\n", beta ? "99" : "110");
+        }
+        printf("__qsc_done__\n");
     } else if (cmd.startsWith("shell settings get ")) {
         if (qEnvironmentVariableIsSet("TEST_READ_FAIL") || (data.contains(key) && qEnvironmentVariableIsSet("TEST_VERIFY_FAIL"))) {
             fprintf(stderr, "Permission denied\n");
@@ -155,7 +196,9 @@ int main(int argc, char **argv)
         log.close();
         if (qEnvironmentVariableIsSet("TEST_SLOW"))
             QThread::msleep(4000);
-        if (cmd.contains("/denied/")) {
+        if (cmd.startsWith("push ") && qEnvironmentVariableIsSet("TEST_SLOW_FILES"))
+            QThread::msleep(2000);
+        if (cmd.contains("/denied/") || (cmd.startsWith("push ") && serial == "beta" && qEnvironmentVariableIsSet("TEST_PUSH_FAIL"))) {
             fprintf(stderr, "Permission denied\n");
             return 1;
         }

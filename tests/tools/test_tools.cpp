@@ -4,6 +4,7 @@
 #include "batchtask.h"
 #include "batchtooldialog.h"
 #include "config.h"
+#include "filetransfer.h"
 #include "lanscandialog.h"
 #include "tablecsv.h"
 #include <QAction>
@@ -26,6 +27,7 @@
 #include <QTabBar>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTreeView>
 #include <QtTest>
 
 class ToolTests : public QObject
@@ -147,6 +149,8 @@ private slots:
                           "TEST_VERSION",
                           "TEST_NO_VERIFY",
                           "TEST_OFFLINE",
+                          "TEST_SLOW_FILES",
+                          "TEST_PUSH_FAIL",
                           "TEST_SLOW",
                           "TEST_PARTIAL",
                           "TEST_READ_FAIL",
@@ -950,7 +954,7 @@ private slots:
         auto refresh = dlg.findChild<QPushButton *>("catalogRefresh");
         auto empty = dlg.findChild<QLabel *>("catalogEmpty");
         QTRY_COMPARE(devices->count(), 3);
-        QCOMPARE(sections->count(), 3);
+        QCOMPARE(sections->count(), 5);
         sections->setCurrentIndex(1);
         QCOMPARE(pages->currentIndex(), 4);
         QVERIFY(empty->isVisible());
@@ -987,7 +991,7 @@ private slots:
         apps->setCurrentIndex(2);
         QCOMPARE(pages->currentIndex(), 2);
         QVERIFY(dlg.findChild<QComboBox *>("packages")->isVisible());
-        sections->setCurrentIndex(2);
+        sections->setCurrentIndex(4);
         dlg.findChild<QComboBox *>("settingKey")->setCurrentIndex(2);
         sections->setCurrentIndex(1);
         apps->setCurrentIndex(0);
@@ -1159,7 +1163,7 @@ private slots:
         auto devices = dlg.findChild<QListWidget *>("devices");
         QTRY_COMPARE(devices->count(), 3);
         devices->item(0)->setCheckState(Qt::Checked);
-        dlg.findChild<QTabBar *>("sections")->setCurrentIndex(2);
+        dlg.findChild<QTabBar *>("sections")->setCurrentIndex(4);
         dlg.findChild<QPushButton *>("readSetting")->click();
         QTRY_VERIFY(!dlg.isBusy());
         auto table = dlg.findChild<QTableView *>("results");
@@ -1168,6 +1172,496 @@ private slots:
         toggle->click();
         QVERIFY(table->isVisible());
         dlg.close();
+        config.setBatchUiValue("ShowResults", QVariant());
+    }
+
+    void cancelLargeQueue()
+    {
+        using namespace batch;
+        Scheduler scheduler;
+        QVector<Task> tasks;
+        for (int i = 0; i < 5000; ++i) {
+            Task t;
+            t.id = i + 1;
+            t.serial = QString("fixture-%1").arg(i);
+            t.action = Action::ForceStop;
+            t.target = "com.example.demo";
+            tasks.append(t);
+        }
+        QSet<quint64> completed;
+        connect(&scheduler, &Scheduler::settled, this, [&](quint64 id, State, const QString &, const QString &) { completed.insert(id); });
+        QSignalSpy ended(&scheduler, &Scheduler::finished);
+        qputenv("TEST_SLOW", "1");
+        scheduler.start(tasks, 1);
+        scheduler.cancel();
+        QTRY_COMPARE(ended.size(), 1);
+        QCOMPARE(scheduler.done(), 5000);
+        QCOMPARE(completed.size(), 5000);
+        QVERIFY(!scheduler.busy() && !scheduler.canceling());
+        qunsetenv("TEST_SLOW");
+        scheduler.start(tasks.mid(0, 1), 1);
+        QTRY_COMPARE(ended.size(), 2);
+        QCOMPARE(scheduler.count(State::Success), 1);
+    }
+
+    void auditDuplicateLinks()
+    {
+        using namespace batch;
+        QSettings data(dir.filePath("stub.ini"), QSettings::IniFormat);
+        data.setValue("wireless", true);
+        data.sync();
+        qputenv("TEST_SAME_DEVICE", "1");
+        DeviceInfoProvider provider(this);
+        provider.refresh();
+        QTRY_VERIFY(!provider.refreshing());
+        DeviceAudit audit(this);
+        audit.start({ provider.info("alpha"), provider.info("192.0.2.19:5555") }, AuditProfile(), 2);
+        QTRY_VERIFY(!audit.busy());
+        QCOMPARE(audit.rows().size(), 2);
+        QVERIFY(audit.rows()[1].value("duplicate").contains("alpha"));
+        QCOMPARE(int(audit.rows()[1].status()), int(Health::Warning));
+    }
+    void auditThresholds()
+    {
+        using namespace batch;
+        AuditProfile rules;
+        rules.time = rules.network = rules.settings = false;
+        QCOMPARE(AuditProfile::load(rules.save()).save(), rules.save());
+        const auto script = DeviceAudit::command(rules);
+        QVERIFY(!script.contains("settings") && !script.contains("pm list") && script.contains("dumpsys battery"));
+        auto evaluate = [&](int level, int temp, int free) {
+            AuditRow row;
+            DeviceAudit::evaluate(
+                row,
+                rules,
+                QString("__qsc_audit__\nlevel: %1\nscale: 100\ntemperature: %2\nMemTotal: 4194304 kB\n"
+                        "MemAvailable: 262144 kB\n/dev/test 4194304 2097152 %3 50% /data\n__qsc_done__")
+                    .arg(level)
+                    .arg(temp)
+                    .arg(free),
+                0,
+                100);
+            return row;
+        };
+        QCOMPARE(int(evaluate(20, 450, 1048576).status()), int(Health::Normal));
+        QCOMPARE(int(evaluate(19, 450, 1048576).status()), int(Health::Warning));
+        QCOMPARE(int(evaluate(9, 450, 1048576).status()), int(Health::Error));
+        QCOMPARE(int(evaluate(20, 500, 1048576).status()), int(Health::Error));
+        QCOMPARE(int(evaluate(20, 450, 1048575).status()), int(Health::Warning));
+        QCOMPARE(int(evaluate(20, 450, 0).status()), int(Health::Error));
+        QCOMPARE(int(evaluate(120, 450, 1048576).status()), int(Health::Unknown));
+        rules.hardware = false;
+        rules.time = true;
+        AuditRow slow;
+        DeviceAudit::evaluate(slow, rules, "__qsc_audit__\nntp=null\nautomatic=1\nzone=UTC\nclock=1700000000\n__qsc_done__", 0, 6000);
+        QCOMPARE(int(slow.status()), int(Health::Unknown));
+        QVERIFY(slow.value("clock") == healthName(Health::Unknown));
+        rules.package = "com.demo; touch bad";
+        QVERIFY(!rules.validationError().isEmpty());
+        QVERIFY(DeviceAudit::command(rules).isEmpty());
+        rules.package = "com.example.helper";
+        rules.time = false;
+        rules.version = "2.4";
+        QVERIFY(!rules.validationError().isEmpty());
+        rules.version.clear();
+        AuditRow incomplete;
+        DeviceAudit::evaluate(incomplete, rules, "__qsc_audit__\n__installed__\n__installed_ok__\n__qsc_done__", 0, 100);
+        QCOMPARE(int(incomplete.status()), int(Health::Unknown));
+        QVERIFY(incomplete.value("missing").isEmpty());
+    }
+
+    void auditLifecycle()
+    {
+        using namespace batch;
+        DeviceInfoProvider provider(this);
+        provider.refresh();
+        QTRY_VERIFY(!provider.refreshing());
+        const auto alpha = provider.info("alpha"), beta = provider.info("beta");
+        DeviceAudit audit(this);
+        QSignalSpy finished(&audit, &DeviceAudit::finished);
+        AuditProfile p;
+        p.package = "com.example.helper";
+        p.version = "110";
+        p.ntp = "ntp.aliyun.com";
+        audit.start({ alpha, beta, alpha, provider.info("other") }, p, 1);
+        QVERIFY(audit.busy());
+        audit.start({ alpha }, p, 2);
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(audit.rows().size(), 3);
+        QCOMPARE(int(audit.rows()[0].status()), int(Health::Normal));
+        QCOMPARE(int(audit.rows()[1].status()), int(Health::Warning));
+        QCOMPARE(int(audit.rows()[2].status()), int(Health::Error));
+        QCOMPARE(audit.rows()[1].value("version"), QString("99"));
+        QCOMPARE(audit.rows()[1].value("app"), BatchToolDialog::tr("App disabled"));
+        QCOMPARE(audit.rows()[0].value("network"), QString("192.0.2.8"));
+        QFile report(dir.filePath("checks.csv"));
+        QVERIFY(audit.saveCsv(report.fileName(), { 1 }).isEmpty());
+        QVERIFY(report.open(QIODevice::ReadOnly));
+        const auto csv = report.readAll();
+        QVERIFY(csv.contains("beta") && csv.contains("com.example.helper") && csv.contains("time.example.org"));
+        QVERIFY(!csv.contains("alpha") && !csv.contains("ntp.aliyun.com\",\"Normal"));
+        report.close();
+        QVERIFY(!audit.saveCsv(report.fileName(), {}).isEmpty());
+        p.version.clear();
+        audit.start({ alpha, beta }, p, 2);
+        QTRY_COMPARE(finished.size(), 2);
+        QCOMPARE(int(audit.rows()[0].status()), int(Health::Warning));
+        p.package = "com.example.hel";
+        audit.start({ alpha }, p, 1);
+        QTRY_COMPARE(finished.size(), 3);
+        QCOMPARE(int(audit.rows()[0].status()), int(Health::Error));
+        QVERIFY(!audit.rows()[0].value("missing").isEmpty());
+        qputenv("TEST_OFFLINE", "1");
+        qputenv("TEST_REPLACED", "1");
+        audit.start({ alpha, beta }, p, 2);
+        QTRY_COMPARE(finished.size(), 4);
+        QCOMPARE(int(audit.rows()[0].status()), int(Health::Unknown));
+        QCOMPARE(int(audit.rows()[1].status()), int(Health::Error));
+        QVERIFY(audit.rows()[0].value("battery").isEmpty());
+        qunsetenv("TEST_REPLACED");
+        qunsetenv("TEST_OFFLINE");
+        qputenv("TEST_PARTIAL", "1");
+        audit.start({ alpha }, p, 2);
+        QTRY_COMPARE(finished.size(), 5);
+        QCOMPARE(int(audit.rows()[0].status()), int(Health::Unknown));
+        qunsetenv("TEST_PARTIAL");
+        qputenv("TEST_SLOW", "1");
+        audit.start({ alpha, beta }, p, 1);
+        QTest::qWait(180);
+        audit.cancel();
+        audit.cancel();
+        QCOMPARE(finished.size(), 6);
+        QVERIFY(!audit.busy() && audit.canceled());
+        for (const auto &row : audit.rows())
+            QCOMPARE(int(row.status()), int(Health::Unknown));
+        qunsetenv("TEST_SLOW");
+        audit.start({ alpha }, AuditProfile(), 1);
+        QTRY_COMPARE(finished.size(), 7);
+        QVERIFY(!audit.canceled());
+        QCOMPARE(int(audit.rows().first().status()), int(Health::Normal));
+        QVERIFY(!QFile::exists(dir.filePath("commands")));
+    }
+
+    void auditNavigation()
+    {
+        auto &config = Config::getInstance();
+        batch::AuditProfile rules;
+        rules.package = "com.example.helper";
+        rules.version = "110";
+        rules.ntp = "ntp.aliyun.com";
+        config.setBatchUiValue("AuditRulesV1", rules.save());
+        BatchToolDialog dlg;
+        dlg.show();
+        auto devices = dlg.findChild<QListWidget *>("devices");
+        auto sections = dlg.findChild<QTabBar *>("sections");
+        auto pages = dlg.findChild<QStackedWidget *>("operations");
+        auto run = dlg.findChild<QPushButton *>("execute");
+        auto table = dlg.findChild<QTableWidget *>("auditTable");
+        auto filter = dlg.findChild<QComboBox *>("auditFilter");
+        auto issue = dlg.findChild<QComboBox *>("auditIssue");
+        auto review = dlg.findChild<QPushButton *>("auditReview");
+        QTRY_COMPARE(devices->count(), 3);
+        sections->setCurrentIndex(3);
+        QCOMPARE(pages->currentIndex(), 5);
+        QVERIFY(!run->isEnabled());
+        dlg.findChild<QComboBox *>("auditScope")->setCurrentIndex(1);
+        run->click();
+        QVERIFY(dlg.isBusy());
+        QTRY_VERIFY(!dlg.isBusy());
+        QCOMPARE(table->rowCount(), 3);
+        filter->setCurrentIndex(1);
+        QVERIFY(table->isRowHidden(0) && !table->isRowHidden(1) && !table->isRowHidden(2));
+        issue->setCurrentIndex(issue->findData("auto_time"));
+        QVERIFY(issue->currentIndex() >= 0);
+        review->click();
+        QCOMPARE(pages->currentIndex(), 3);
+        QCOMPARE(dlg.findChild<QComboBox *>("settingKey")->currentData().toString(), QString("auto_time"));
+        QCOMPARE(dlg.findChild<QLineEdit *>("settingValue")->text(), QString("1"));
+        QCOMPARE(devices->item(0)->checkState(), Qt::Unchecked);
+        QCOMPARE(devices->item(1)->checkState(), Qt::Checked);
+        QVERIFY(!QFile::exists(dir.filePath("commands")));
+        respond(&dlg, QDialogButtonBox::Yes);
+        run->click();
+        QTRY_VERIFY(!dlg.isBusy());
+        sections->setCurrentIndex(3);
+        dlg.findChild<QComboBox *>("auditScope")->setCurrentIndex(0);
+        dlg.findChild<QPushButton *>("auditRepeat")->click();
+        QTRY_VERIFY(!dlg.isBusy());
+        QCOMPARE(table->rowCount(), 3);
+        QCOMPARE(issue->findData("auto_time"), -1);
+        issue->setCurrentIndex(issue->findData("app"));
+        QVERIFY(issue->currentIndex() >= 0);
+        review->click();
+        QCOMPARE(pages->currentIndex(), 2);
+        QCOMPARE(dlg.findChild<QComboBox *>("packages")->currentText(), rules.package);
+        sections->setCurrentIndex(3);
+        issue->setCurrentIndex(issue->findData("version"));
+        review->click();
+        QCOMPARE(pages->currentIndex(), 1);
+        sections->setCurrentIndex(3);
+        run->click();
+        dlg.findChild<QPushButton *>("cancelBatch")->click();
+        QTRY_VERIFY(!dlg.isBusy());
+        QCOMPARE(table->rowCount(), 1);
+        QVERIFY(dlg.findChild<batch::DeviceAudit *>()->canceled());
+        config.setBatchUiValue("AuditRulesV1", QVariantMap());
+    }
+    void filePaths()
+    {
+        using namespace batch;
+        QVector<FileEntry> entries;
+        const QByteArray end("QSCEND\0", 7);
+        const QByteArray stamp("81a4 12 1722922222 1 27\r\n");
+        auto listing = [&](const QByteArray &name) { return "./" + name + QByteArray("\0\0", 2) + stamp; };
+        QVERIFY(files::parseList(end, entries));
+        QVERIFY(entries.isEmpty());
+        const auto page = listing("费用 'A'.txt") + listing("example") + end;
+        QVERIFY(files::parseList(page, entries));
+        QCOMPARE(entries.size(), 2);
+        QCOMPARE(entries.first().name, QStringLiteral("费用 'A'.txt"));
+        QVERIFY(entries.first().regular && !entries.first().directory);
+        QVERIFY(!files::parseList(page.left(page.size() - 1), entries));
+        QVERIFY(entries.isEmpty());
+        QVERIFY(!files::parseList(listing("../escape") + end, entries, true));
+        QVERIFY(!files::parseList(listing("/abs") + end, entries, true));
+        QVERIFY(!files::parseList(listing("a/b") + end, entries));
+        QVERIFY(files::parseList(listing("a/b") + end, entries, true));
+        QVERIFY(!files::parseList(listing("name") + listing("name") + end, entries));
+        QVERIFY(!files::validName("a\nb"));
+        QVERIFY(!files::validName("a\\b"));
+        QVERIFY(!files::validPath("/sdcard//test"));
+#ifdef Q_OS_WIN
+        QVERIFY(!files::localName("COM1.txt"));
+        QVERIFY(!files::localName("name:ads"));
+#endif
+        Task t;
+        t.serial = "alpha";
+        t.action = Action::Remove;
+        t.fileStamp = "41f9 0 1 1 27";
+        t.folder = true;
+        for (const auto &path : { "/", "/sdcard", "/storage/emulated/0", "/data/local/tmp", "/sdcard/a/../b", "/system/bin/sh" }) {
+            t.target = path;
+            QVERIFY(!t.validationError().isEmpty());
+        }
+        t.target = "/sdcard/Download/test";
+        QVERIFY(t.validationError().isEmpty());
+        t.action = Action::Rename;
+        t.directory = "/sdcard/other";
+        QVERIFY(!t.validationError().isEmpty());
+        t.directory = "/sdcard/Download/新'名称";
+        QVERIFY(t.validationError().isEmpty());
+        t.fileStamp = "bad";
+        QVERIFY(!t.validationError().isEmpty());
+    }
+
+    void fileJobs()
+    {
+        using namespace batch;
+        QTemporaryDir local;
+        QVERIFY(local.isValid());
+        QVERIFY(QDir().mkpath(local.filePath("a/empty")));
+        QFile file(local.filePath("a/data.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("sample"), qint64(6));
+        file.close();
+        Task t;
+        t.id = 75;
+        t.action = Action::Upload;
+        t.serial = "alpha";
+        t.target = local.filePath("a");
+        t.fileStamp = files::localStamp(QFileInfo(t.target));
+        t.directory = "/sdcard/Download/a";
+        t.folder = true;
+        Scheduler scheduler;
+        QSignalSpy progress(&scheduler, &Scheduler::transferred);
+        scheduler.start({ t }, 1);
+        QTRY_VERIFY(!scheduler.busy());
+        QCOMPARE(scheduler.count(State::Success), 1);
+        QVERIFY(progress.size() >= 2);
+        QCOMPARE(progress.last().at(1).toLongLong(), 6);
+        QCOMPARE(progress.last().at(3).toInt(), 1);
+        qputenv("TEST_SLOW_FILES", "1");
+        scheduler.start({ t }, 1);
+        auto log = [this]() {
+            QFile trace(dir.filePath("commands"));
+            return trace.open(QIODevice::ReadOnly) ? trace.readAll() : QByteArray();
+        };
+        QTRY_COMPARE(log().count("alpha push "), 2);
+        scheduler.cancel();
+        QTRY_VERIFY(!scheduler.busy());
+        QCOMPARE(scheduler.count(State::Canceled), 1);
+        QCOMPARE(log().count("qsc:publish"), 1);
+        QCOMPARE(log().count("qsc:prepare"), 2);
+        QCOMPARE(log().count("qsc:verify"), 1);
+        QCOMPARE(log().count("qsc:cleanup"), 2);
+        qunsetenv("TEST_SLOW_FILES");
+        t.action = Action::Download;
+        t.target = "/sdcard/Download/received.txt";
+        t.folder = false;
+        t.fileStamp = "81a4 6 123 4 27";
+        t.directory = local.filePath("received.txt");
+        qputenv("TEST_APK", file.fileName().toUtf8());
+        scheduler.start({ t }, 1);
+        QTRY_VERIFY(!scheduler.busy());
+        QCOMPARE(scheduler.count(State::Success), 1);
+        QCOMPARE(QFileInfo(t.directory).size(), 6);
+        scheduler.start({ t }, 1);
+        QTRY_VERIFY(!scheduler.busy());
+        QCOMPARE(scheduler.count(State::Failed), 1);
+        QCOMPARE(QFileInfo(t.directory).size(), 6);
+        t.target = "/sdcard/Download/partial";
+        t.directory = local.filePath("partial");
+        t.fileStamp = "81a4 10 123 4 27";
+        scheduler.start({ t }, 1);
+        QTRY_VERIFY(!scheduler.busy());
+        QCOMPARE(scheduler.count(State::Failed), 1);
+        QVERIFY(!QFileInfo::exists(t.directory));
+        QVERIFY(QDir(local.path()).entryList({ ".qsc-*" }, QDir::Hidden | QDir::Dirs).isEmpty());
+    }
+
+    void fileManager()
+    {
+        using namespace batch;
+        QTemporaryDir local;
+        QVERIFY(local.isValid());
+        QFile file(local.filePath("one.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("data");
+        file.close();
+        Config::getInstance().setBatchUiValue("Page", 7);
+        BatchToolDialog dlg;
+        dlg.show();
+        auto overview = dlg.findChild<QTableWidget *>("overviewTable");
+        QTRY_COMPARE(overview->rowCount(), 3);
+        overview->item(0, 0)->setCheckState(Qt::Checked);
+        overview->item(1, 0)->setCheckState(Qt::Checked);
+        auto sections = dlg.findChild<QTabBar *>("sections");
+        sections->setCurrentIndex(2);
+        auto path = dlg.findChild<QComboBox *>("localPath");
+        path->setEditText(local.path());
+        path->lineEdit()->returnPressed();
+        auto tree = dlg.findChild<QTreeView *>("localFiles");
+        auto remote = dlg.findChild<QTableWidget *>("deviceFiles");
+        auto combo = dlg.findChild<QComboBox *>("fileDevice");
+        auto send = dlg.findChild<QPushButton *>("uploadFile");
+        auto distribute = dlg.findChild<QPushButton *>("sendToSelected");
+        auto result = dlg.findChild<QTableView *>("results")->model();
+        QCOMPARE(combo->count(), 2);
+        QTRY_COMPARE(tree->model()->rowCount(tree->rootIndex()), 1);
+        QTRY_COMPARE(remote->rowCount(), 7);
+        tree->selectionModel()->select(tree->model()->index(0, 0, tree->rootIndex()), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+        QVERIFY(send->isEnabled() && distribute->isEnabled());
+        combo->setCurrentIndex(1);
+        combo->activated(1);
+        QTRY_COMPARE(remote->rowCount(), 7);
+        respond(&dlg, QDialogButtonBox::Yes);
+        send->click();
+        QTRY_VERIFY(!dlg.isBusy());
+        QCOMPARE(result->rowCount(), 1);
+        QCOMPARE(result->index(0, 0).data().toString(), QString("beta"));
+        QTRY_VERIFY(distribute->isEnabled());
+        qputenv("TEST_PUSH_FAIL", "1");
+        respond(&dlg, QDialogButtonBox::Yes);
+        distribute->click();
+        QTRY_VERIFY(!dlg.isBusy());
+        QCOMPARE(result->rowCount(), 2);
+        QCOMPARE(result->index(0, 3).data().toString(), stateName(State::Success));
+        QCOMPARE(result->index(1, 3).data().toString(), stateName(State::Failed));
+        qunsetenv("TEST_PUSH_FAIL");
+        respond(&dlg, QDialogButtonBox::Yes);
+        dlg.findChild<QPushButton *>("retry")->click();
+        QTRY_VERIFY(!dlg.isBusy());
+        QCOMPARE(result->index(0, 5).data().toInt(), 1);
+        QCOMPARE(result->index(1, 5).data().toInt(), 2);
+        QCOMPARE(result->index(1, 3).data().toString(), stateName(State::Success));
+        QTRY_COMPARE(remote->rowCount(), 7);
+        QCOMPARE(combo->currentData().toString(), QString("beta"));
+        sections->setCurrentIndex(0);
+        QCOMPARE(overview->item(1, 0)->checkState(), Qt::Checked);
+        dlg.close();
+    }
+
+    void centerNavigation()
+    {
+        auto &config = Config::getInstance();
+        config.setBatchUiValue("Page", 7);
+        config.setBatchUiValue("SidebarHidden", false);
+        config.setBatchUiValue("ShowResults", false);
+        {
+            BatchToolDialog dlg;
+            dlg.resize(1440, 850);
+            dlg.show();
+            dlg.activateWindow();
+            auto devices = dlg.findChild<QListWidget *>("devices");
+            auto overview = dlg.findChild<QTableWidget *>("overviewTable");
+            auto search = dlg.findChild<QLineEdit *>("deviceSearch");
+            auto sidebar = dlg.findChild<QPushButton *>("deviceToggle");
+            auto reset = dlg.findChild<QPushButton *>("resetDeviceFilters");
+            auto tabs = dlg.findChild<QTabBar *>("sections");
+            auto results = dlg.findChild<QPushButton *>("toggleResults");
+            QTRY_COMPARE(overview->rowCount(), 3);
+            QVERIFY(!sidebar->isVisible());
+            overview->item(0, 0)->setCheckState(Qt::Checked);
+            search->setText("no-match");
+            QVERIFY(overview->isRowHidden(0));
+            QVERIFY(reset->isEnabled());
+            reset->click();
+            QVERIFY(!overview->isRowHidden(0));
+            QVERIFY(!reset->isEnabled());
+            QTest::keyClick(&dlg, Qt::Key_3, Qt::ControlModifier);
+            QTRY_COMPARE(tabs->currentIndex(), 2);
+            QTRY_VERIFY(devices->isVisible());
+            auto remote = dlg.findChild<QTableWidget *>("deviceFiles");
+            QTRY_COMPARE(remote->rowCount(), 7);
+            auto path = dlg.findChild<QComboBox *>("devicePath");
+            remote->setFocus();
+            QTest::keyClick(remote, Qt::Key_L, Qt::ControlModifier);
+            QTRY_VERIFY(path->lineEdit()->hasSelectedText());
+            path->setEditText("/sdcard/Download");
+            path->lineEdit()->returnPressed();
+            QTRY_COMPARE(remote->rowCount(), 7);
+            remote->setFocus();
+            QTest::keyClick(remote, Qt::Key_Up, Qt::AltModifier);
+            QTRY_COMPARE(path->currentText(), QString("/sdcard"));
+            const int w = remote->width();
+            QTest::keyClick(&dlg, Qt::Key_B, Qt::ControlModifier);
+            QTRY_VERIFY(!devices->isVisible());
+            QTRY_VERIFY(remote->width() > w);
+            QTest::keyClick(&dlg, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+            QTRY_VERIFY(search->hasFocus());
+            QCOMPARE(devices->item(0)->checkState(), Qt::Checked);
+            QTest::keyClick(&dlg, Qt::Key_J, Qt::ControlModifier);
+            QTRY_VERIFY(results->isChecked());
+            dlg.resize(800, 540);
+            QTRY_VERIFY(!devices->isVisible());
+            sidebar->click();
+            QTRY_VERIFY(devices->isVisible() && !remote->isVisible());
+            QVERIFY(!dlg.findChild<QTableView *>("results")->isVisible());
+            sidebar->click();
+            QVERIFY(!devices->isVisible() && remote->isVisible());
+            QVERIFY(dlg.findChild<QTableView *>("results")->isVisible());
+            results->click();
+            dlg.resize(1440, 850);
+            QTRY_VERIFY(devices->isVisible());
+            // End shortcut injection with unmodified navigation. Qt 5 offscreen
+            // keeps the preceding Ctrl modifier until the next key event.
+            devices->setCurrentRow(0);
+            QTest::keyClick(devices, Qt::Key_Down);
+            QCOMPARE(devices->currentRow(), 1);
+            QCOMPARE(devices->item(0)->checkState(), Qt::Checked);
+            sidebar->click();
+            QVERIFY(!devices->isVisible());
+            dlg.close();
+        }
+        QVERIFY(config.getBatchUiValue("SidebarHidden").toBool());
+        BatchToolDialog restored;
+        restored.resize(1300, 800);
+        restored.show();
+        QTRY_COMPARE(restored.findChild<QListWidget *>("devices")->count(), 3);
+        QVERIFY(!restored.findChild<QListWidget *>("devices")->isVisible());
+        restored.findChild<QPushButton *>("deviceToggle")->click();
+        QVERIFY(restored.findChild<QListWidget *>("devices")->isVisible());
+        restored.close();
         config.setBatchUiValue("ShowResults", QVariant());
     }
 
@@ -1181,6 +1675,8 @@ private slots:
         QVERIFY(translator.load(QFINDTESTDATA("../../QtScrcpy/res/i18n/zh_CN.qm")));
         qApp->installTranslator(&translator);
         Config::getInstance().setBatchUiValue("DeviceBookV1", QVariantMap());
+        Config::getInstance().setBatchUiValue("SidebarHidden", false);
+        Config::getInstance().setBatchUiValue("ShowResults", QVariant());
         Config::getInstance().setBatchUiValue("NtpServer", "ntp.aliyun.com");
         Config::getInstance().setNickName("alpha", QStringLiteral("测试机 01"));
         Config::getInstance().setNickName("beta", QStringLiteral("测试机 02"));
@@ -1208,6 +1704,8 @@ private slots:
         QApplication::sendEvent(&dlg, &drop);
         dlg.findChild<QLineEdit *>("targetDirectory")->setText("/sdcard/Download/");
         dlg.findChild<QPushButton *>("execute")->click();
+        QVERIFY(cancel->isVisibleTo(&dlg) && cancel->isEnabled());
+        QVERIFY(dlg.rect().contains(cancel->mapTo(&dlg, cancel->rect().bottomRight())));
         QTRY_VERIFY(!dlg.isBusy());
         tabs->setCurrentIndex(3);
         devices->item(1)->setCheckState(Qt::Checked);
@@ -1221,10 +1719,9 @@ private slots:
             for (int i = 0; i < 4; ++i) {
                 tabs->setCurrentIndex(i);
                 QTest::qWait(45);
-                QVERIFY(run->isVisibleTo(&dlg) && cancel->isVisibleTo(&dlg));
+                QVERIFY(run->isVisibleTo(&dlg) && !cancel->isVisibleTo(&dlg));
                 QVERIFY(dlg.rect().contains(run->mapTo(&dlg, run->rect().bottomRight())));
-                QVERIFY(dlg.rect().contains(cancel->mapTo(&dlg, cancel->rect().bottomRight())));
-                QVERIFY(dlg.size().width() <= size.width() && dlg.size().height() <= size.height());
+                QCOMPARE(dlg.size(), size);
                 if (qEnvironmentVariableIsSet("TEST_SHOTS"))
                     dlg.grab().save(QString("batch-%1-%2.png").arg(size.width()).arg(i));
             }
@@ -1280,8 +1777,15 @@ private slots:
             QTest::qWait(100);
             if (qEnvironmentVariableIsSet("TEST_SHOTS"))
                 dlg.grab().save("app-list-small.png");
+            QCOMPARE(table->selectionModel()->selectedRows().size(), 1);
+            dlg.resize(1440, 850);
+            QTest::qWait(80);
+            QCOMPARE(table->selectionModel()->selectedRows().size(), 1);
+            if (qEnvironmentVariableIsSet("TEST_SHOTS"))
+                dlg.grab().save("apps-wide.png");
             dlg.resize(1120, 735);
             QTest::qWait(60);
+            QCOMPARE(table->selectionModel()->selectedRows().size(), 1);
             auto title = panel->findChild<QLineEdit *>("appTitle");
             auto package = panel->findChild<QLineEdit *>("appPackage");
             auto status = panel->findChild<QLineEdit *>("appStatus");
@@ -1490,6 +1994,99 @@ private slots:
             panel->accept();
         });
         dlg.findChild<QPushButton *>("showDeviceInfo")->click();
+        if (resultsToggle->isChecked())
+            resultsToggle->click();
+        dlg.findChild<QTabBar *>("sections")->setCurrentIndex(3);
+        auto scope = dlg.findChild<QComboBox *>("auditScope");
+        scope->setCurrentIndex(1);
+        QTest::qWait(60);
+        if (qEnvironmentVariableIsSet("TEST_SHOTS"))
+            dlg.grab().save("audit-ready.png");
+        QTimer::singleShot(0, &dlg, [&dlg]() {
+            auto panel = dlg.findChild<QDialog *>("auditOptions");
+            QVERIFY(panel);
+            QTimer::singleShot(5000, panel, &QDialog::reject);
+            auto app = panel->findChild<QCheckBox *>("auditAppCheck");
+            app->setChecked(true);
+            panel->findChild<QLineEdit *>("auditPackage")->setText("com.example.helper");
+            panel->findChild<QLineEdit *>("auditVersion")->setText("110");
+            panel->findChild<QLineEdit *>("auditNtp")->setText("ntp.aliyun.com");
+            QTest::qWait(90);
+            if (qEnvironmentVariableIsSet("TEST_SHOTS"))
+                panel->grab().save("audit-rules.png");
+            panel->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        });
+        dlg.findChild<QPushButton *>("auditConfigure")->click();
+        run->click();
+        QTRY_VERIFY(!dlg.isBusy());
+        auto audits = dlg.findChild<QTableWidget *>("auditTable");
+        QCOMPARE(audits->rowCount(), 3);
+        QCOMPARE(audits->item(0, 1)->text(), QStringLiteral("正常"));
+        QCOMPARE(audits->item(1, 1)->text(), QStringLiteral("警告"));
+        QCOMPARE(audits->item(2, 1)->text(), QStringLiteral("异常"));
+        audits->selectRow(1);
+        for (auto size : { QSize(1080, 710), QSize(800, 540), QSize(911, 475) }) {
+            dlg.resize(size);
+            QTest::qWait(80);
+            QVERIFY(dlg.rect().contains(run->mapTo(&dlg, run->rect().bottomRight())));
+            QVERIFY(dlg.rect().contains(scope->mapTo(&dlg, scope->rect().topLeft())));
+            QVERIFY(dlg.width() <= size.width() && dlg.height() <= size.height());
+            if (qEnvironmentVariableIsSet("TEST_SHOTS"))
+                dlg.grab().save(QString("audit-%1.png").arg(size.width()));
+        }
+        tabs->setCurrentIndex(7);
+        dlg.findChild<QPushButton *>("toggleResults")->setChecked(false);
+        dlg.resize(1100, 675);
+        auto overview = dlg.findChild<QTableWidget *>("overviewTable");
+        QTRY_COMPARE(overview->rowCount(), 3);
+        overview->item(0, 0)->setCheckState(Qt::Checked);
+        overview->item(1, 0)->setCheckState(Qt::Checked);
+        QTest::qWait(200);
+        if (qEnvironmentVariableIsSet("TEST_SHOTS"))
+            dlg.grab().save("center.png");
+        for (auto size : { QSize(1440, 850), QSize(800, 540) }) {
+            dlg.resize(size);
+            QTest::qWait(80);
+            QCOMPARE(dlg.size(), size);
+            QCOMPARE(overview->horizontalScrollBar()->maximum(), 0);
+            if (qEnvironmentVariableIsSet("TEST_SHOTS"))
+                dlg.grab().save(QString("overview-%1.png").arg(size.width()));
+        }
+        dlg.findChild<QTabBar *>("sections")->setCurrentIndex(2);
+        QCOMPARE(tabs->currentIndex(), 6);
+        auto path = dlg.findChild<QComboBox *>("localPath");
+        auto tree = dlg.findChild<QTreeView *>("localFiles");
+        auto remote = dlg.findChild<QTableWidget *>("deviceFiles");
+        QDir view(dir.filePath("资料"));
+        QVERIFY(QDir().mkpath(view.filePath("配置文件")));
+        QVERIFY(QDir().mkpath(view.filePath("离线资源")));
+        QFile sample(view.filePath("说明.txt"));
+        QVERIFY(sample.open(QIODevice::WriteOnly));
+        sample.write("Example");
+        sample.close();
+        path->setEditText(view.absolutePath());
+        path->lineEdit()->returnPressed();
+        QTRY_COMPARE(tree->model()->rowCount(tree->rootIndex()), 3);
+        QTRY_COMPARE(remote->rowCount(), 7);
+        tree->selectionModel()->select(tree->model()->index(0, 0, tree->rootIndex()), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+        remote->selectRow(6);
+        QVERIFY(dlg.findChild<QPushButton *>("sendToSelected")->isEnabled());
+        QVERIFY(dlg.findChild<QPushButton *>("downloadFile")->isEnabled());
+        for (auto size : { QSize(1440, 850), QSize(1280, 750), QSize(1000, 660), QSize(800, 540) }) {
+            dlg.resize(size);
+            QTest::qWait(100);
+            QVERIFY(tree->isVisible() && remote->isVisible());
+            QCOMPARE(dlg.size(), size);
+            QCOMPARE(tree->horizontalScrollBar()->maximum(), 0);
+            QCOMPARE(remote->horizontalScrollBar()->maximum(), 0);
+            for (const auto &name : { "sendToSelected", "uploadFile", "downloadFile", "deviceToggle" }) {
+                auto button = dlg.findChild<QPushButton *>(name);
+                QVERIFY(button && button->isVisible());
+                QVERIFY(dlg.rect().contains(button->mapTo(&dlg, button->rect().bottomRight())));
+            }
+            if (qEnvironmentVariableIsSet("TEST_SHOTS"))
+                dlg.grab().save(QString("files-%1.png").arg(size.width()));
+        }
         dlg.close();
         LanScanDialog lan;
         lan.show();

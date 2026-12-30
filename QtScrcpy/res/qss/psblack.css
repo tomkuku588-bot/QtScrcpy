@@ -942,6 +942,27 @@ BatchToolDialog QComboBox#catalogDevice::drop-down, BatchToolDialog QComboBox#ca
     width: 21px;
 }
 
+BatchToolDialog QFrame#apkPicker {
+    background: #252a30;
+    border: 1px solid #3c4854;
+    border-radius: 6px;
+}
+BatchToolDialog QListWidget#apkChoices {
+    border: none;
+    background: #252a30;
+}
+BatchToolDialog QListWidget#apkChoices::item {
+    padding: 3px 6px;
+    border-radius: 4px;
+}
+BatchToolDialog QListWidget#apkChoices::item:hover {
+    background: #314152;
+}
+BatchToolDialog QLabel#apkEmpty {
+    color: #bdcad6;
+    background: transparent;
+}
+BatchToolDialog QPushButton#addPickedApks:enabled,
 BatchToolDialog QPushButton#uploadFile:enabled,
 BatchToolDialog QPushButton#downloadFile:enabled,
 BatchToolDialog QPushButton#appActions:enabled,
@@ -951,6 +972,7 @@ LanScanDialog QPushButton#connectSelected:enabled {
     border-color: #1886dc;
 }
 
+BatchToolDialog QPushButton#addPickedApks:enabled:hover,
 BatchToolDialog QPushButton#uploadFile:enabled:hover,
 BatchToolDialog QPushButton#downloadFile:enabled:hover,
 BatchToolDialog QPushButton#appActions:hover,

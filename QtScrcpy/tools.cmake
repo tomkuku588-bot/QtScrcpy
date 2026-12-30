@@ -4,6 +4,8 @@ set(QC_TOOL_SOURCES
     batch/apkexport.h
     batch/apkinfo.cpp
     batch/apkinfo.h
+    batch/apklibrary.cpp
+    batch/apklibrary.h
     batch/appcatalog.cpp
     batch/appcatalog.h
     batch/batchresultmodel.cpp
@@ -22,6 +24,8 @@ set(QC_TOOL_SOURCES
     lan/lansession.cpp
     lan/lansession.h
     ui/appcatalogpane.cpp
+    ui/apkpicker.cpp
+    ui/apkpicker.h
     ui/appcomparison.cpp
     ui/appinspection.cpp
     ui/appinspection.h

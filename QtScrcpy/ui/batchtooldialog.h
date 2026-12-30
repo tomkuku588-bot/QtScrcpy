@@ -12,6 +12,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QListWidgetItem;
 class QPushButton;
 class QSpinBox;
 class QSplitter;
@@ -21,6 +22,7 @@ class QTableView;
 class QTableWidget;
 class QProgressBar;
 class QScrollArea;
+class ApkPicker;
 
 class BatchToolDialog : public QDialog
 {
@@ -120,6 +122,11 @@ private:
     void startFilesOrApps(bool checkOnly);
     void fillGroupFilter(QComboBox *filter);
     void addLocalPaths(const QStringList &paths);
+    void updateFileItem(QListWidgetItem *item, const QString &path);
+    void refreshQueuedApks();
+    void syncApkPicker();
+    QStringList selectedApks() const;
+    void populateApkHistory();
     QStringList files(bool apkOnly) const;
     QStringList packageList() const;
     void rememberPackage(const QString &text);
@@ -210,6 +217,12 @@ private:
     QScrollArea *m_scroll;
     QWidget *m_filePane;
     QListWidget *m_fileList;
+    ApkPicker *m_apkPicker;
+    QPushButton *m_addFolder;
+    QPushButton *m_apkToggle;
+    QPushButton *m_favoriteApks;
+    QPushButton *m_saveApkGroup;
+    QPushButton *m_recentApks;
     QLabel *m_fileCount;
     QString m_installPackage;
     QPushButton *m_clearPackageFilter;

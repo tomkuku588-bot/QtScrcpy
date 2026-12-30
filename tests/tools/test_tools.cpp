@@ -1,4 +1,5 @@
 #include "apkexport.h"
+#include "apklibrary.h"
 #include "appcatalog.h"
 #include "appinspection.h"
 #include "batchtask.h"
@@ -787,6 +788,290 @@ private slots:
         task.apk.size += 1;
         QVERIFY(!task.validationError().isEmpty());
         QVERIFY(!ApkInfo::manifest(QByteArray::fromHex("030008001000000001000800ffffffff")).valid());
+    }
+
+    void apkHistory()
+    {
+        auto &config = Config::getInstance();
+        config.setBatchUiValue("ApkHistory", QStringList());
+        config.setBatchUiValue("DeviceBookV1", QVariantMap());
+        const auto apk = dir.filePath(QStringLiteral("上次安装 & demo.apk"));
+        QVERIFY(QFile::copy(QFINDTESTDATA("../../QtScrcpy/sndcpy/sndcpy.apk"), apk));
+        auto history = [&config]() { return config.getBatchUiValue("ApkHistory").toStringList(); };
+        {
+            BatchToolDialog dlg;
+            dlg.show();
+            auto *devices = dlg.findChild<QListWidget *>("devices");
+            auto *pages = dlg.findChild<QStackedWidget *>("operations");
+            auto *recent = dlg.findChild<QPushButton *>("recentApks");
+            auto *run = dlg.findChild<QPushButton *>("execute");
+            QTRY_VERIFY(devices->count() >= 2);
+            devices->item(0)->setCheckState(Qt::Checked);
+            devices->item(1)->setCheckState(Qt::Checked);
+            pages->setCurrentIndex(0);
+            QVERIFY(!recent->isVisible());
+            pages->setCurrentIndex(1);
+            QVERIFY(recent->isVisible());
+            QVERIFY(!dlg.findChild<QCheckBox *>("smartInstall")->isChecked());
+            QMimeData data;
+            data.setUrls({QUrl::fromLocalFile(apk)});
+            QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(&dlg, &enter);
+            QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(&dlg, &drop);
+            QVERIFY(run->isEnabled());
+            QVERIFY(history().isEmpty());
+            if (batch::ApkInfo::supported()) {
+                dlg.findChild<QPushButton *>("checkVersions")->click();
+                QTRY_VERIFY(!dlg.isBusy());
+                QVERIFY(history().isEmpty());
+            }
+            qputenv("TEST_FAILURE", "1");
+            run->click();
+            QTRY_VERIFY(!dlg.isBusy());
+            qunsetenv("TEST_FAILURE");
+            QVERIFY(history().isEmpty());
+            run->click();
+            QTRY_VERIFY(!dlg.isBusy());
+            QCOMPARE(history(), QStringList{apk});
+        }
+        BatchToolDialog dlg;
+        dlg.show();
+        dlg.findChild<QStackedWidget *>("operations")->setCurrentIndex(1);
+        auto *menu = dlg.findChild<QPushButton *>("recentApks")->menu();
+        auto *files = dlg.findChild<QListWidget *>("files");
+        QVERIFY(files->count() == 0);
+        menu->aboutToShow();
+        QCOMPARE(menu->actions().first()->data().toString(), apk);
+        menu->actions().first()->trigger();
+        menu->actions().first()->trigger();
+        QCOMPARE(files->count(), 1);
+        QCOMPARE(files->item(0)->data(Qt::UserRole).toString(), apk);
+        QVERIFY(!dlg.isBusy());
+        QVERIFY(QFile::remove(apk));
+        menu->aboutToShow();
+        QVERIFY(!menu->actions().first()->isEnabled());
+        auto *prune = menu->findChild<QAction *>("pruneApkHistory");
+        QVERIFY(prune);
+        prune->trigger();
+        QVERIFY(history().isEmpty());
+        config.setBatchUiValue("ApkHistory", QStringList{QFINDTESTDATA("../../QtScrcpy/sndcpy/sndcpy.apk")});
+        menu->aboutToShow();
+        auto *clear = menu->findChild<QAction *>("clearApkHistory");
+        QVERIFY(clear);
+        clear->trigger();
+        QVERIFY(history().isEmpty());
+    }
+
+    void apkLibrary()
+    {
+        using batch::ApkLibrary;
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const auto a = folder.filePath("one.apk");
+        const auto b = folder.filePath("two.APK");
+        const auto moved = folder.filePath("new.apk");
+        const auto fixture = QFINDTESTDATA("../../QtScrcpy/sndcpy/sndcpy.apk");
+        QVERIFY(QFile::copy(fixture, a));
+        QVERIFY(QFile::copy(fixture, b));
+        QVERIFY(QFile::copy(fixture, folder.filePath("readme.txt")));
+        QVERIFY(QDir(folder.path()).mkdir("old"));
+        QVERIFY(QFile::copy(fixture, folder.filePath("old/backup.apk")));
+        ApkLibrary::bindFolder(folder.path());
+        ApkLibrary::bindFolder(folder.path());
+        QCOMPARE(ApkLibrary::folders(), QStringList{folder.path()});
+        const auto source = "dir:" + folder.path();
+        QCOMPARE(ApkLibrary::entries(source).size(), 2);
+        QVERIFY(!ApkLibrary::saveGroup({}, "  ", {a}));
+        QVERIFY(!ApkLibrary::saveGroup({}, "New", {}));
+        QVERIFY(ApkLibrary::saveGroup({}, "Daily", {a, a, b}));
+        QVERIFY(!ApkLibrary::saveGroup({}, "Daily", {b}));
+        QCOMPARE(ApkLibrary::entries("group:Daily").size(), 2);
+        QVERIFY(ApkLibrary::saveGroup("Daily", "Basic", {a}));
+        QVERIFY(ApkLibrary::entries("group:Daily").isEmpty());
+        ApkLibrary::setFavorites({a, b, a});
+        ApkLibrary::setHistory({a});
+        QVERIFY(QFile::rename(a, moved));
+        QVERIFY(!ApkLibrary::available(a));
+        ApkLibrary::relocate(a, moved);
+        QCOMPARE(ApkLibrary::entries("favorites"), (QStringList{moved, b}));
+        QCOMPARE(ApkLibrary::entries("group:Basic"), QStringList{moved});
+        QCOMPARE(ApkLibrary::entries("history"), QStringList{moved});
+        QVERIFY(ApkLibrary::entries(source).contains(moved));
+        ApkLibrary::setFavorites({});
+        ApkLibrary::removeGroup("Basic");
+        ApkLibrary::unbindFolder(folder.path());
+        ApkLibrary::setHistory({});
+        QVERIFY(QFile::exists(moved) && QFile::exists(b));
+    }
+
+    void apkPicker()
+    {
+        using batch::ApkLibrary;
+        auto &config = Config::getInstance();
+        config.setBatchUiValue("ShowApkPicker", true);
+        config.setBatchUiValue("ApkSource", "favorites");
+        config.setBatchUiValue("ShowResults", false);
+        config.setBatchUiValue("DeviceBookV1", QVariantMap());
+        QTemporaryDir library;
+        QVERIFY(library.isValid());
+        QStringList paths;
+        for (const QString &name : QStringList{"文件管理器.apk", "输入法.apk", "浏览器.apk", "扫码工具.apk",
+                                              "设备检测.apk", "日志助手.apk", "办公套件.apk", "远程协助.apk"}) {
+            const auto path = library.filePath(name);
+            QVERIFY(QFile::copy(QFINDTESTDATA("../../QtScrcpy/sndcpy/sndcpy.apk"), path));
+            paths << path;
+        }
+        ApkLibrary::setFavorites(paths);
+        ApkLibrary::setHistory(paths.mid(2, 3));
+        ApkLibrary::bindFolder(library.path());
+        const auto originalFont = qApp->font();
+        qApp->setFont(QFont("Microsoft YaHei UI", 9));
+        QFile style(":/qss/psblack.css");
+        QVERIFY(style.open(QIODevice::ReadOnly));
+        qApp->setStyleSheet(QString::fromLatin1(style.readAll()));
+        QTranslator translator;
+        QVERIFY(translator.load(QFINDTESTDATA("../../QtScrcpy/res/i18n/zh_CN.qm")));
+        qApp->installTranslator(&translator);
+        {
+            BatchToolDialog dlg;
+            dlg.resize(1110, 720);
+            dlg.show();
+            auto *pages = dlg.findChild<QStackedWidget *>("operations");
+            auto *devices = dlg.findChild<QListWidget *>("devices");
+            QTRY_VERIFY(devices->count() >= 2);
+            devices->item(0)->setCheckState(Qt::Checked);
+            devices->item(1)->setCheckState(Qt::Checked);
+            pages->setCurrentIndex(1);
+            auto *source = dlg.findChild<QComboBox *>("apkSource");
+            auto *pick = dlg.findChild<QListWidget *>("apkChoices");
+            auto *queue = dlg.findChild<QListWidget *>("files");
+            auto *add = dlg.findChild<QPushButton *>("addPickedApks");
+            auto *toggle = dlg.findChild<QPushButton *>("toggleApkPicker");
+            auto *save = dlg.findChild<QPushButton *>("saveApkGroup");
+            auto *fav = dlg.findChild<QPushButton *>("favoriteApks");
+            auto *quick = dlg.findChild<QPushButton *>("recentApks")->menu();
+            auto *manage = dlg.findChild<QPushButton *>("manageApks")->menu();
+            QTRY_VERIFY(pick->isVisible());
+            QCOMPARE(pick->count(), 8);
+            QVERIFY(!add->isEnabled() && !save->isEnabled());
+            QTest::qWait(120);
+            const auto first = pick->visualItemRect(pick->item(0));
+            QVERIFY(!first.isEmpty());
+            QTest::mouseClick(pick->viewport(), Qt::LeftButton, Qt::NoModifier, first.center());
+            QCOMPARE(pick->item(0)->checkState(), Qt::Checked);
+            pick->item(1)->setCheckState(Qt::Checked);
+            pick->item(2)->setCheckState(Qt::Checked);
+            QCOMPARE(queue->count(), 0);
+            QVERIFY(add->isEnabled());
+            add->click();
+            QCOMPARE(queue->count(), 3);
+            QVERIFY(!dlg.isBusy() && save->isEnabled());
+            QVERIFY(!add->isEnabled());
+            QVERIFY(!(pick->item(0)->flags() & Qt::ItemIsEnabled));
+            QTimer::singleShot(0, &dlg, [&dlg]() {
+                auto *edit = dlg.findChild<QDialog *>("apkGroupEditor");
+                QVERIFY(edit);
+                QTimer::singleShot(5000, edit, &QDialog::reject);
+                edit->findChild<QLineEdit *>("apkGroupName")->setText("新机必装");
+                edit->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+            });
+            save->click();
+            QCOMPARE(ApkLibrary::entries("group:新机必装").size(), 3);
+            QVERIFY(QMetaObject::invokeMethod(&dlg, "onClearFiles"));
+            quick->aboutToShow();
+            QCOMPARE(quick->actions().first()->data().toString(), QString("group:新机必装"));
+            quick->actions().first()->trigger();
+            quick->actions().first()->trigger();
+            QCOMPARE(queue->count(), 3);
+            QVERIFY(!dlg.isBusy());
+            manage->aboutToShow();
+            auto *editAction = manage->findChild<QAction *>("editApkGroup");
+            QVERIFY(editAction);
+            QTimer::singleShot(0, &dlg, [&dlg]() {
+                auto *edit = dlg.findChild<QDialog *>("apkGroupEditor");
+                QVERIFY(edit);
+                QTimer::singleShot(5000, edit, &QDialog::reject);
+                edit->findChild<QLineEdit *>("apkGroupName")->setText("基础工具");
+                edit->findChild<QListWidget *>("apkGroupFiles")->setCurrentRow(0);
+                edit->findChild<QPushButton *>("removeGroupFiles")->click();
+                edit->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+            });
+            editAction->trigger();
+            QCOMPARE(ApkLibrary::entries("group:基础工具").size(), 2);
+            QVERIFY(ApkLibrary::entries("group:新机必装").isEmpty());
+            source->setCurrentIndex(source->findData("history"));
+            dlg.findChild<QPushButton *>("selectApks")->click();
+            add->click();
+            QCOMPARE(queue->count(), 5);
+            source->setCurrentIndex(source->findData("favorites"));
+            pick->item(5)->setCheckState(Qt::Checked);
+            pick->item(6)->setCheckState(Qt::Checked);
+            queue->setCurrentRow(0);
+            QTest::qWait(100);
+            QCOMPARE(pick->visualItemRect(pick->item(0)).width(), pick->gridSize().width());
+            QVERIFY(pick->viewport()->rect().contains(pick->visualItemRect(pick->item(7))));
+            if (qEnvironmentVariableIsSet("TEST_SHOTS"))
+                dlg.grab().save("apk-multi.png");
+            ApkLibrary::setFavorites({});
+            fav->click();
+            QCOMPARE(ApkLibrary::entries("favorites"), QStringList{paths.first()});
+            source->setCurrentIndex(source->findData("dir:" + library.path()));
+            QCOMPARE(pick->count(), 8);
+            QVERIFY(QFile::remove(paths.last()));
+            auto *refresh = dlg.findChild<QPushButton *>("refreshApks");
+            if (batch::ApkInfo::supported()) {
+                auto *firstApk = queue->item(0);
+                const auto metadata = [firstApk]() { return firstApk->data(Qt::UserRole + 1).value<batch::ApkInfo>(); };
+                QVERIFY(metadata().valid());
+                QFile replacement(paths.first());
+                QVERIFY(replacement.open(QIODevice::WriteOnly | QIODevice::Truncate));
+                replacement.close();
+                refresh->click();
+                QVERIFY(!metadata().valid());
+                QVERIFY(replacement.remove());
+                QVERIFY(QFile::copy(QFINDTESTDATA("../../QtScrcpy/sndcpy/sndcpy.apk"), paths.first()));
+                refresh->click();
+                QVERIFY(metadata().unchanged(paths.first()));
+                QCOMPARE(queue->item(0), firstApk);
+                QCOMPARE(queue->count(), 5);
+            }
+            refresh->click();
+            QCOMPARE(pick->count(), 7);
+            add->click();
+            QCOMPARE(queue->count(), 7);
+            QVERIFY(!dlg.isBusy());
+            toggle->click();
+            QVERIFY(!pick->isVisible());
+            toggle->click();
+            dlg.resize(800, 540);
+            QTest::qWait(80);
+            if (qEnvironmentVariableIsSet("TEST_SHOTS"))
+                dlg.grab().save("apk-compact.png");
+            QVERIFY(pick->isVisible());
+            QVERIFY(dlg.rect().contains(add->mapTo(&dlg, add->rect().bottomRight())));
+            pick->scrollToBottom();
+            QTRY_VERIFY(pick->viewport()->rect().intersects(pick->visualItemRect(pick->item(6))));
+        }
+        {
+            BatchToolDialog restored;
+            restored.show();
+            restored.findChild<QStackedWidget *>("operations")->setCurrentIndex(1);
+            auto *source = restored.findChild<QComboBox *>("apkSource");
+            QVERIFY(source->findData("group:基础工具") >= 0);
+            QCOMPARE(source->currentData().toString(), "dir:" + library.path());
+            QCOMPARE(restored.findChild<QListWidget *>("files")->count(), 0);
+            QCOMPARE(restored.findChild<QListWidget *>("apkChoices")->count(), 7);
+        }
+        qApp->removeTranslator(&translator);
+        qApp->setStyleSheet({});
+        qApp->setFont(originalFont);
+        ApkLibrary::unbindFolder(library.path());
+        ApkLibrary::setHistory({});
+        ApkLibrary::setFavorites({});
+        ApkLibrary::removeGroup("基础工具");
+        config.setBatchUiValue("ApkSource", QString());
+        config.setBatchUiValue("ShowResults", QVariant());
     }
 
     void appActions()
@@ -1873,8 +2158,10 @@ private slots:
         QCOMPARE(dlg.findChild<QComboBox *>("appAction")->currentIndex(), 0);
         dlg.resize(1040, 680);
         tabs->setCurrentIndex(1);
+        auto *smartInstall = dlg.findChild<QCheckBox *>("smartInstall");
+        QVERIFY(smartInstall && !smartInstall->isChecked());
+        QCOMPARE(smartInstall->isEnabled(), batch::ApkInfo::supported());
         if (batch::ApkInfo::supported()) {
-            QVERIFY(dlg.findChild<QCheckBox *>("smartInstall")->isChecked());
             dlg.findChild<QPushButton *>("checkVersions")->click();
             QTRY_VERIFY(!dlg.isBusy());
             const auto results = dlg.findChild<QTableView *>("results")->model();
@@ -1883,6 +2170,9 @@ private slots:
             QVERIFY(results->index(1, 4).data().toString().contains(QStringLiteral("可升级")));
             if (qEnvironmentVariableIsSet("TEST_SHOTS"))
                 dlg.grab().save("apk-preview.png");
+            QVERIFY(!smartInstall->isChecked());
+            smartInstall->click();
+            QVERIFY(smartInstall->isChecked());
             run->click();
             QTRY_VERIFY(!dlg.isBusy());
             QCOMPARE(results->index(0, 3).data().toString(), QStringLiteral("已跳过"));

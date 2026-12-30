@@ -813,7 +813,246 @@
     </message>
 </context>
 <context>
+    <name>ApkPicker</name>
+    <message>
+        <source>%1 missing. Use Manage to locate the files.</source>
+        <translation>%1 个文件已失效，可从“管理”中重新定位。</translation>
+    </message>
+    <message>
+        <source>Add files…</source>
+        <translation>添加文件…</translation>
+    </message>
+    <message>
+        <source>Add to list (%1)</source>
+        <translation>加入列表 (%1)</translation>
+    </message>
+    <message>
+        <source>Added · %1</source>
+        <translation>已加入 · %1</translation>
+    </message>
+    <message>
+        <source>Added %1 APK(s), %2 already in list, %3 unavailable.</source>
+        <translation>已加入 %1 个 APK，重复 %2 个，失效 %3 个。</translation>
+    </message>
+    <message>
+        <source>APK source</source>
+        <translation>APK 来源</translation>
+    </message>
+    <message>
+        <source>Available APKs</source>
+        <translation>可选 APK</translation>
+    </message>
+    <message>
+        <source>Bind APK folder…</source>
+        <translation>绑定 APK 文件夹…</translation>
+    </message>
+    <message>
+        <source>Bind APK folder</source>
+        <translation>绑定 APK 文件夹</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Change folder…</source>
+        <translation>更换文件夹…</translation>
+    </message>
+    <message>
+        <source>Choose a unique group name and include at least one APK.</source>
+        <translation>请输入未使用的组名，并至少保留一个 APK。</translation>
+    </message>
+    <message>
+        <source>Choose APK files</source>
+        <translation>选择 APK 文件</translation>
+    </message>
+    <message>
+        <source>Clear installation history</source>
+        <translation>清空安装记录</translation>
+    </message>
+    <message>
+        <source>Delete group “%1”? The APK files will be kept.</source>
+        <translation>删除安装组“%1”？本地 APK 文件会保留。</translation>
+    </message>
+    <message>
+        <source>Delete group…</source>
+        <translation>删除安装组…</translation>
+    </message>
+    <message>
+        <source>Delete group</source>
+        <translation>删除安装组</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>Deselect all</source>
+        <translation>取消全选</translation>
+    </message>
+    <message>
+        <source>Edit favorites…</source>
+        <translation>管理收藏…</translation>
+    </message>
+    <message>
+        <source>Edit favorites</source>
+        <translation>管理收藏</translation>
+    </message>
+    <message>
+        <source>Edit group…</source>
+        <translation>编辑安装组…</translation>
+    </message>
+    <message>
+        <source>Edit installation group</source>
+        <translation>编辑安装组</translation>
+    </message>
+    <message>
+        <source>Favorites updated.</source>
+        <translation>已更新收藏。</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>我的收藏</translation>
+    </message>
+    <message>
+        <source>Folder · %1</source>
+        <translation>文件夹 · %1</translation>
+    </message>
+    <message>
+        <source>Folder unavailable. Use Manage to bind a different folder.</source>
+        <translation>文件夹不可用，可从“管理”中更换文件夹。</translation>
+    </message>
+    <message>
+        <source>Group · %1</source>
+        <translation>安装组 · %1</translation>
+    </message>
+    <message>
+        <source>Group name</source>
+        <translation>安装组名称</translation>
+    </message>
+    <message>
+        <source>Locate %1</source>
+        <translation>重新定位 %1</translation>
+    </message>
+    <message>
+        <source>Locate missing APK…</source>
+        <translation>重新定位失效文件</translation>
+    </message>
+    <message>
+        <source>Manage</source>
+        <translation>管理</translation>
+    </message>
+    <message>
+        <source>Missing · %1</source>
+        <translation>失效 · %1</translation>
+    </message>
+    <message>
+        <source>No APKs in this folder. Refresh after adding files.</source>
+        <translation>该目录下没有 APK，放入文件后点击刷新。</translation>
+    </message>
+    <message>
+        <source>No readable APKs in this folder.</source>
+        <translation>该文件夹中没有可读取的 APK。</translation>
+    </message>
+    <message>
+        <source>Recent installations</source>
+        <translation>最近安装</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>Remove selected</source>
+        <translation>移除选中</translation>
+    </message>
+    <message>
+        <source>Save as group</source>
+        <translation>存为安装组</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Saved group %1.</source>
+        <translation>已保存安装组“%1”。</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>全选</translation>
+    </message>
+    <message>
+        <source>Select files in the queue and click Favorite, or bind a folder under Manage.</source>
+        <translation>选中下方文件后点击“收藏选中”，或在“管理”中绑定文件夹。</translation>
+    </message>
+    <message>
+        <source>Successfully installed APKs will appear here.</source>
+        <translation>成功安装的 APK 会显示在这里。</translation>
+    </message>
+    <message>
+        <source>The selected APK cannot be read.</source>
+        <translation>无法读取所选 APK。</translation>
+    </message>
+    <message>
+        <source>Unbind folder</source>
+        <translation>解除绑定</translation>
+    </message>
+    <message>
+        <source>Updated the file path in favorites, groups and history.</source>
+        <translation>已更新收藏、安装组和历史记录中的文件路径。</translation>
+    </message>
+</context>
+<context>
     <name>BatchToolDialog</name>
+    <message>
+        <source>Common APKs</source>
+        <translation>常用 APK</translation>
+    </message>
+    <message>
+        <source>Quick add</source>
+        <translation>快速加入</translation>
+    </message>
+    <message>
+        <source>Add a whole group, folder or recent APK to the list</source>
+        <translation>将整个安装组、文件夹内的 APK 或最近安装的文件加入列表</translation>
+    </message>
+    <message>
+        <source>Favorite selected</source>
+        <translation>收藏选中</translation>
+    </message>
+    <message>
+        <source>Select one or more APKs in the file list to favorite them</source>
+        <translation>在文件列表中选中一个或多个 APK 后点击收藏</translation>
+    </message>
+    <message>
+        <source>Save as group</source>
+        <translation>存为安装组</translation>
+    </message>
+    <message>
+        <source>Recent APKs</source>
+        <translation>最近安装</translation>
+    </message>
+    <message>
+        <source>Add a previously installed APK to the file list</source>
+        <translation>将以前安装过的 APK 添加到文件列表</translation>
+    </message>
+    <message>
+        <source>No recent installations</source>
+        <translation>暂无安装记录</translation>
+    </message>
+    <message>
+        <source>%1 (unavailable)</source>
+        <translation>%1（文件不可用）</translation>
+    </message>
+    <message>
+        <source>Remove unavailable entries</source>
+        <translation>移除失效记录</translation>
+    </message>
+    <message>
+        <source>Clear installation history</source>
+        <translation>清空安装记录</translation>
+    </message>
     <message>
         <source>Hide sidebar</source>
         <translation>收起设备栏</translation>

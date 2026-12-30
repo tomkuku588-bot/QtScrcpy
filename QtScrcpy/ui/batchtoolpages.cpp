@@ -1,4 +1,6 @@
 #include "batchtooldialog.h"
+#include "apklibrary.h"
+#include "apkpicker.h"
 #include "config.h"
 
 #include <QCheckBox>
@@ -12,6 +14,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QPainter>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -290,13 +293,40 @@ QWidget *BatchToolDialog::buildPages()
     fileLayout->setContentsMargins(0, 0, 0, 0);
     auto fileButtons = new QHBoxLayout;
     auto add = new QPushButton(tr("Add Files..."));
-    auto folder = new QPushButton(tr("Add Folder..."));
+    m_addFolder = new QPushButton(tr("Add Folder..."));
+    m_apkToggle = new QPushButton(tr("Common APKs"));
+    m_apkToggle->setObjectName("toggleApkPicker");
+    m_apkToggle->setCheckable(true);
+    m_apkToggle->setChecked(Config::getInstance().getBatchUiValue("ShowApkPicker", true).toBool());
+    m_recentApks = new QPushButton(tr("Quick add"));
+    m_recentApks->setObjectName("recentApks");
+    m_recentApks->setToolTip(tr("Add a whole group, folder or recent APK to the list"));
+    auto *history = new QMenu(m_recentApks);
+    history->setToolTipsVisible(true);
+    m_recentApks->setMenu(history);
+    connect(history, &QMenu::aboutToShow, this, &BatchToolDialog::populateApkHistory);
     auto remove = new QPushButton(tr("Remove"));
     auto clear = new QPushButton(tr("Clear"));
-    for (auto btn : { add, folder, remove, clear })
+    for (auto btn : { add, m_addFolder, m_apkToggle, m_recentApks, remove, clear })
         fileButtons->addWidget(btn);
     fileButtons->addStretch();
     fileLayout->addLayout(fileButtons);
+    m_apkPicker = new ApkPicker;
+    fileLayout->addWidget(m_apkPicker);
+    connect(m_apkToggle, &QPushButton::toggled, this, [this](bool checked) {
+        Config::getInstance().setBatchUiValue("ShowApkPicker", checked);
+        m_apkPicker->setVisible(checked);
+        if (checked)
+            m_apkPicker->showSource();
+    });
+    connect(m_apkPicker, &ApkPicker::addRequested, this, [this](const QStringList &paths) {
+        if (!isBusy()) {
+            addLocalPaths(paths);
+            m_fileList->scrollToBottom();
+        }
+    });
+    connect(m_apkPicker, &ApkPicker::notice, this, [this](const QString &message) { m_summary->setText(message); });
+    connect(m_apkPicker, &ApkPicker::refreshRequested, this, &BatchToolDialog::refreshQueuedApks);
     m_fileList = new QListWidget;
     m_fileList->setObjectName("files");
     m_fileList->setMinimumHeight(55);
@@ -317,6 +347,24 @@ QWidget *BatchToolDialog::buildPages()
     m_clearPackageFilter->setObjectName("clearPackageFilter");
     m_clearPackageFilter->hide();
     fileHint->addWidget(m_clearPackageFilter);
+    m_favoriteApks = new QPushButton(tr("Favorite selected"));
+    m_favoriteApks->setObjectName("favoriteApks");
+    m_favoriteApks->setToolTip(tr("Select one or more APKs in the file list to favorite them"));
+    m_saveApkGroup = new QPushButton(tr("Save as group"));
+    m_saveApkGroup->setObjectName("saveApkGroup");
+    fileHint->addWidget(m_favoriteApks);
+    fileHint->addWidget(m_saveApkGroup);
+    connect(m_fileList, &QListWidget::itemSelectionChanged, this, [this]() {
+        m_favoriteApks->setEnabled(!selectedApks().isEmpty());
+    });
+    connect(m_favoriteApks, &QPushButton::clicked, this, [this]() {
+        m_apkToggle->setChecked(true);
+        m_apkPicker->addFavorites(selectedApks());
+    });
+    connect(m_saveApkGroup, &QPushButton::clicked, this, [this]() {
+        m_apkToggle->setChecked(true);
+        m_apkPicker->saveGroup(files(true));
+    });
     fileLayout->addLayout(fileHint);
     connect(m_clearPackageFilter, &QPushButton::clicked, this, [this]() {
         m_installPackage.clear();
@@ -324,7 +372,7 @@ QWidget *BatchToolDialog::buildPages()
     });
     body->addWidget(m_filePane, 1);
     connect(add, &QPushButton::clicked, this, &BatchToolDialog::onAddFiles);
-    connect(folder, &QPushButton::clicked, this, &BatchToolDialog::onAddFolder);
+    connect(m_addFolder, &QPushButton::clicked, this, &BatchToolDialog::onAddFolder);
     connect(remove, &QPushButton::clicked, this, &BatchToolDialog::onRemoveFiles);
     connect(clear, &QPushButton::clicked, this, &BatchToolDialog::onClearFiles);
     auto del = new QShortcut(QKeySequence::Delete, m_fileList);
@@ -362,7 +410,7 @@ QWidget *BatchToolDialog::buildPages()
     auto versionRow = new QHBoxLayout;
     m_smartInstall = new QCheckBox(tr("Skip same version and verify installation"));
     m_smartInstall->setObjectName("smartInstall");
-    m_smartInstall->setChecked(ApkInfo::supported());
+    m_smartInstall->setChecked(false);
     m_smartInstall->setEnabled(ApkInfo::supported());
     m_checkVersions = new QPushButton(tr("Check APK versions"));
     m_checkVersions->setObjectName("checkVersions");
@@ -550,6 +598,15 @@ void BatchToolDialog::changePage()
     if (!m_resultsPreference && m_results.rowCount())
         m_resultsToggle->setChecked(tab != Audit && tab != Files && tab != Overview && tab != Catalog);
     m_filePane->setVisible(tab == Transfer || tab == Install);
+    m_addFolder->setVisible(tab == Transfer);
+    for (auto *button : {m_recentApks, m_apkToggle, m_favoriteApks, m_saveApkGroup})
+        button->setVisible(tab == Install);
+    m_apkPicker->setVisible(tab == Install && m_apkToggle->isChecked());
+    if (tab == Install) {
+        syncApkPicker();
+        if (m_apkToggle->isChecked())
+            m_apkPicker->showSource();
+    }
     m_execute->setVisible(tab != Catalog && tab != Files && tab != Overview);
     m_options->setSizePolicy(
         QSizePolicy::Expanding, tab == Catalog || tab == Audit || tab == Files || tab == Overview ? QSizePolicy::Expanding : QSizePolicy::Preferred);
@@ -580,9 +637,94 @@ void BatchToolDialog::changePage()
     }
     updateActionButtons();
 }
+
+QStringList BatchToolDialog::selectedApks() const
+{
+    QStringList paths;
+    const auto selected = m_fileList->selectedItems();
+    for (const auto *item : selected) {
+        const auto path = item->data(Qt::UserRole).toString();
+        if (ApkLibrary::available(path))
+            paths.append(path);
+    }
+    return paths;
+}
+
+void BatchToolDialog::syncApkPicker()
+{
+    if (m_options->currentIndex() != Install)
+        return;
+    m_apkPicker->setQueuedPaths(files(false));
+    m_favoriteApks->setEnabled(!selectedApks().isEmpty());
+}
+
+void BatchToolDialog::populateApkHistory()
+{
+    auto *menu = m_recentApks->menu();
+    menu->clear();
+    m_apkPicker->addShortcuts(menu);
+    const auto history = ApkLibrary::entries("history");
+    if (history.isEmpty()) {
+        if (menu->isEmpty())
+            menu->addAction(tr("No recent installations"))->setEnabled(false);
+        return;
+    }
+    if (!menu->isEmpty())
+        menu->addSeparator();
+    QStringList available;
+    const auto metrics = menu->fontMetrics();
+    for (const auto &path : history) {
+        const QFileInfo info(path);
+        const bool valid = ApkLibrary::available(path);
+        const QString folder = metrics.elidedText(QDir::toNativeSeparators(info.absolutePath()), Qt::ElideLeft, 240);
+        const QString name = metrics.elidedText(info.fileName(), Qt::ElideMiddle, 260);
+        QString label = name + "    ·    " + folder;
+        if (!valid)
+            label = tr("%1 (unavailable)").arg(label);
+        auto *entry = menu->addAction(label.replace("&", "&&"));
+        entry->setData(path);
+        entry->setToolTip(Qt::convertFromPlainText(QDir::toNativeSeparators(path)));
+        entry->setEnabled(valid);
+        if (!valid)
+            continue;
+        available.append(path);
+        connect(entry, &QAction::triggered, this, [this, path]() {
+            if (isBusy())
+                return;
+            for (int i = 0; i < m_fileList->count(); ++i) {
+                auto *item = m_fileList->item(i);
+                if (ApkLibrary::pathKey(item->data(Qt::UserRole).toString()) == ApkLibrary::pathKey(path)) {
+                    m_fileList->setCurrentItem(item);
+                    m_fileList->scrollToItem(item);
+                    refreshQueuedApks();
+                    return;
+                }
+            }
+            addLocalPaths({path});
+            m_fileList->scrollToBottom();
+        });
+    }
+    menu->addSeparator();
+    if (available.size() != history.size()) {
+        auto *prune = menu->addAction(tr("Remove unavailable entries"));
+        prune->setObjectName("pruneApkHistory");
+        connect(prune, &QAction::triggered, this, [this, available]() {
+            ApkLibrary::setHistory(available);
+            m_apkPicker->refresh();
+        });
+    }
+    auto *clear = menu->addAction(tr("Clear installation history"));
+    clear->setObjectName("clearApkHistory");
+    connect(clear, &QAction::triggered, this, [this]() {
+        ApkLibrary::setHistory({});
+        m_apkPicker->refresh();
+    });
+}
+
 void BatchToolDialog::onAddFiles()
 {
-    QStringList paths = QFileDialog::getOpenFileNames(this, tr("Select Files"), m_lastDir, tr("All Files (*)"));
+    const bool install = m_options->currentIndex() == Install;
+    QStringList paths = QFileDialog::getOpenFileNames(this, tr("Select Files"), m_lastDir, install ? QString("APK (*.apk *.APK)") : tr("All Files (*)"));
     if (!paths.isEmpty()) {
         addLocalPaths(paths);
     }
@@ -601,12 +743,42 @@ void BatchToolDialog::onRemoveFiles()
     if (isBusy())
         return;
     qDeleteAll(m_fileList->selectedItems());
+    syncApkPicker();
     updateActionButtons();
 }
 
 void BatchToolDialog::onClearFiles()
 {
     m_fileList->clear();
+    syncApkPicker();
+    updateActionButtons();
+}
+
+void BatchToolDialog::updateFileItem(QListWidgetItem *item, const QString &path)
+{
+    const QFileInfo info(path);
+    QString text = info.fileName() + "   ·   " + (info.isDir() ? tr("Folder") : QLocale().formattedDataSize(info.size()));
+    item->setData(Qt::UserRole, path);
+    if (info.isFile() && info.suffix().compare("apk", Qt::CaseInsensitive) == 0 && ApkInfo::supported()) {
+        const auto apk = ApkInfo::read(path);
+        item->setData(Qt::UserRole + 1, QVariant::fromValue(apk));
+        text += "   ·   " + (apk.valid() ? apk.description() : tr("Cannot read APK metadata"));
+    }
+    item->setText(text);
+    item->setToolTip(Qt::convertFromPlainText(text + "\n" + QDir::toNativeSeparators(path)));
+}
+
+void BatchToolDialog::refreshQueuedApks()
+{
+    if (isBusy())
+        return;
+    for (int i = 0; i < m_fileList->count(); ++i) {
+        auto *item = m_fileList->item(i);
+        const auto path = item->data(Qt::UserRole).toString();
+        if (ApkLibrary::available(path) && !item->data(Qt::UserRole + 1).value<ApkInfo>().unchanged(path))
+            updateFileItem(item, path);
+    }
+    syncApkPicker();
     updateActionButtons();
 }
 
@@ -615,28 +787,22 @@ void BatchToolDialog::addLocalPaths(const QStringList &paths)
     int skipped = 0;
     QSet<QString> existing;
     for (int i = 0; i < m_fileList->count(); ++i) {
-        existing.insert(m_fileList->item(i)->data(Qt::UserRole).toString());
+        existing.insert(ApkLibrary::pathKey(m_fileList->item(i)->data(Qt::UserRole).toString()));
     }
     for (const QString &path : paths) {
         QFileInfo info(path);
         const QString absPath = QDir::cleanPath(info.absoluteFilePath());
-        if (!info.exists() || !info.isReadable() || existing.contains(absPath)) {
+        const auto key = ApkLibrary::pathKey(absPath);
+        if (!info.exists() || !info.isReadable() || existing.contains(key)) {
             ++skipped;
             continue;
         }
-        existing.insert(absPath);
-        QListWidgetItem *item
-            = new QListWidgetItem(info.fileName() + "   ·   " + (info.isDir() ? tr("Folder") : QLocale().formattedDataSize(info.size())), m_fileList);
-        item->setData(Qt::UserRole, absPath);
-        if (info.isFile() && info.suffix().toLower() == "apk" && ApkInfo::supported()) {
-            auto apk = ApkInfo::read(absPath);
-            item->setData(Qt::UserRole + 1, QVariant::fromValue(apk));
-            item->setText(item->text() + "   ·   " + (apk.valid() ? apk.description() : tr("Cannot read APK metadata")));
-        }
-        item->setToolTip(Qt::convertFromPlainText(item->text() + "\n" + QDir::toNativeSeparators(absPath)));
+        existing.insert(key);
+        updateFileItem(new QListWidgetItem(m_fileList), absPath);
         m_lastDir = info.absolutePath();
     }
     Config::getInstance().setBatchLastDir(m_lastDir);
+    syncApkPicker();
     updateActionButtons();
     if (skipped)
         m_summary->setText(tr("Skipped %1 duplicate or unreadable path(s)").arg(skipped));

@@ -1,4 +1,6 @@
 #include "batchtooldialog.h"
+#include "apklibrary.h"
+#include "apkpicker.h"
 #include "config.h"
 
 #include <QApplication>
@@ -273,6 +275,7 @@ void BatchToolDialog::compactLayout()
         m_pickingDevices = false;
     const int gutter = width() < 900 ? 8 : width() < 1200 ? 12 : 16;
     const int gap = height() < 650 ? 6 : 12;
+    m_apkPicker->setCompact(height() < 600);
     layout()->setContentsMargins(gutter, gap, gutter, gap);
     layout()->setSpacing(gap);
     m_toggle->setVisible(!overview);
@@ -661,6 +664,7 @@ void BatchToolDialog::updateActionButtons()
     m_hiddenCount = hidden;
     updateDeviceToggle();
     const int payloads = targets().size();
+    m_saveApkGroup->setEnabled(m_options->currentIndex() == Install && payloads > 0);
     m_preview->setText(QString("%1 × %2").arg(n).arg(payloads) + (hidden ? tr(" (%1 hidden)").arg(hidden) : QString()));
     m_fileCount->setText(
         m_options->currentIndex() == Install ? tr("%1 APK(s), %2 ignored").arg(payloads).arg(m_fileList->count() - payloads)
@@ -976,12 +980,19 @@ void BatchToolDialog::finished()
 {
     QMap<QString, QMap<int, int>> totals;
     QMap<QString, QString> summaries;
+    QStringList installed;
     for (int i = 0; i < m_results.rowCount(); ++i) {
         const auto &r = m_results.record(i);
         if (m_runIds.contains(r.task.id)) {
             summaries[r.task.serial] = actionName(r.task.action);
             ++totals[r.task.serial][int(r.state)];
+            if (r.task.action == Action::Install && r.state == State::Success)
+                installed.append(r.task.target);
         }
+    }
+    if (!installed.isEmpty()) {
+        ApkLibrary::remember(installed);
+        m_apkPicker->refresh();
     }
     for (auto d = totals.cbegin(); d != totals.cend(); ++d)
         for (auto n = d.value().cbegin(); n != d.value().cend(); ++n)

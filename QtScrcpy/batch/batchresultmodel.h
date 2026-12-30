@@ -37,6 +37,7 @@ namespace batch
         void resetTasks(const QVector<Task> &tasks);
         void retry(const Task &task);
         void dispatch(const Task &task);
+        void transferProgress(quint64 id, qint64 bytes, qint64 total, int filesDone, int filesTotal);
         void settle(quint64 id, State state, const QString &detail, const QString &output);
         void skipped(quint64 id, const QString &reason);
 

@@ -69,7 +69,10 @@ QWidget *BatchToolDialog::buildResults()
     m_table->setAlternatingRowColors(true);
     m_table->setTextElideMode(Qt::ElideMiddle);
     m_table->verticalHeader()->hide();
-    m_table->setMinimumHeight(78);
+    m_table->verticalHeader()->setDefaultSectionSize(qMax(32, m_table->fontMetrics().height() + 10));
+    m_table->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_table->setShowGrid(false);
+    m_table->setMinimumHeight(80);
     m_table->setColumnWidth(0, 155);
     m_table->setColumnWidth(1, 235);
     m_table->setColumnWidth(3, 125);

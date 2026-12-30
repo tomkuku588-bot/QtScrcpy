@@ -35,7 +35,7 @@
 
 using namespace batch;
 
-BatchToolDialog::BatchToolDialog(QWidget *parent) : QDialog(parent), m_devices(this), m_scheduler(this), m_results(this), m_filter(&m_results)
+BatchToolDialog::BatchToolDialog(QWidget *parent) : QDialog(parent), m_devices(this), m_audit(this), m_scheduler(this), m_results(this), m_filter(&m_results)
 {
     initUi();
     setAcceptDrops(true);
@@ -52,17 +52,17 @@ BatchToolDialog::BatchToolDialog(QWidget *parent) : QDialog(parent), m_devices(t
         }
         populateDevices();
         if (m_preparing) {
-            QStringList planned;
+            QSet<QString> planned;
             QSet<QString> kinds;
             for (const auto &task : m_plan) {
                 if (m_devices.info(task.serial).online() && !planned.contains(task.serial)) {
-                    planned << task.serial;
+                    planned.insert(task.serial);
                     kinds.insert(DeviceInfo::connection(task.serial));
                 }
             }
             m_checkConnections = kinds.contains("Wi-Fi") && kinds.contains("USB");
             if (m_checkConnections)
-                m_devices.collect(planned);
+                m_devices.collect(planned.values());
             else
                 dispatchPrepared();
         } else
@@ -94,6 +94,18 @@ BatchToolDialog::BatchToolDialog(QWidget *parent) : QDialog(parent), m_devices(t
         filterDevices();
     });
     connect(&m_scheduler, &Scheduler::settled, &m_results, &ResultModel::settle);
+    connect(&m_scheduler, &Scheduler::transferred, &m_results, &ResultModel::transferProgress);
+    connect(&m_scheduler, &Scheduler::transferred, this, [this](quint64 id, qint64 bytes, qint64 total, int done, int count) {
+        if (m_scheduler.canceling() || m_scheduler.total() != 1)
+            return;
+        const int row = m_results.rowFor(id);
+        if (row < 0)
+            return;
+        m_progress->setRange(0, 100);
+        m_progress->setFormat("%p%");
+        m_progress->setValue(total ? int(100.0 * bytes / total) : (done == count ? 100 : 0));
+        m_summary->setText(m_results.record(row).detail);
+    });
     connect(&m_scheduler, &Scheduler::progress, this, &BatchToolDialog::updateProgress);
     connect(&m_scheduler, &Scheduler::finished, this, &BatchToolDialog::finished);
     m_autoRefresh.setInterval(15000);
@@ -110,13 +122,24 @@ BatchToolDialog::BatchToolDialog(QWidget *parent) : QDialog(parent), m_devices(t
 
 void BatchToolDialog::initUi()
 {
-    setWindowTitle(tr("Batch Tools"));
+    setWindowFlags(Qt::Window | Qt::WindowTitleHint | Qt::WindowSystemMenuHint | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint);
+    setWindowTitle(tr("Device Center"));
     auto layout = new QVBoxLayout(this);
-    layout->setSpacing(9);
+    layout->setContentsMargins(16, 12, 16, 12);
+    layout->setSpacing(12);
+    auto header = new QFrame;
+    header->setObjectName("centerHeader");
+    auto navigation = new QHBoxLayout(header);
+    navigation->setContentsMargins(0, 0, 8, 0);
+    navigation->setSpacing(8);
+    layout->addWidget(header);
     m_toggle = new QPushButton;
+    m_toggle->setObjectName("deviceToggle");
+    m_toggle->setIcon(QIcon(":/image/center/sidebar.svg"));
+    m_toggle->setToolTip(tr("Show or hide devices (Ctrl+B)"));
     m_toggle->setCheckable(true);
     m_toggle->hide();
-    layout->addWidget(m_toggle);
+
     m_splitter = new QSplitter(Qt::Vertical);
     m_top = new QSplitter;
     m_devicePane = buildDevices();
@@ -124,19 +147,28 @@ void BatchToolDialog::initUi()
     m_top->addWidget(buildPages());
     m_top->setChildrenCollapsible(false);
     m_top->setStretchFactor(1, 1);
-    m_top->setHandleWidth(2);
-    m_splitter->setHandleWidth(3);
+    m_top->setObjectName("centerColumns");
+    m_splitter->setObjectName("centerRows");
+    m_top->setHandleWidth(14);
+    m_splitter->setHandleWidth(10);
     m_splitter->addWidget(m_top);
     auto results = buildResults();
     m_splitter->addWidget(results);
     m_splitter->setChildrenCollapsible(false);
+    navigation->addWidget(m_tabs, 1);
+    navigation->addWidget(m_toggle);
     layout->addWidget(m_splitter, 1);
-    auto foot = new QHBoxLayout;
+    auto footer = new QFrame;
+    footer->setObjectName("centerFooter");
+    auto foot = new QHBoxLayout(footer);
+    foot->setContentsMargins(10, 7, 10, 7);
+    foot->setSpacing(12);
     m_progress = new QProgressBar;
     m_progress->setRange(0, 1);
     m_progress->setValue(0);
     m_progress->setFormat(tr("Ready"));
-    m_summary = new QLabel(tr("Select devices and files, then start."));
+    m_summary = new QLabel(tr("Select an online device"));
+    m_summary->setObjectName("taskSummary");
     m_summary->setTextFormat(Qt::PlainText);
     m_summary->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_summary->setWordWrap(true);
@@ -145,7 +177,10 @@ void BatchToolDialog::initUi()
     m_cancel->setEnabled(false);
     m_resultsToggle = new QPushButton(tr("Task results"));
     m_resultsToggle->setObjectName("toggleResults");
+    m_resultsToggle->setIcon(QIcon(":/image/center/results.svg"));
     m_resultsToggle->setCheckable(true);
+    m_resultsToggle->setToolTip(tr("Show or hide results (Ctrl+J)"));
+    m_resultsToggle->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_J));
     results->hide();
     connect(m_resultsToggle, &QPushButton::clicked, this, [this]() { m_resultsPreference = true; });
     connect(m_resultsToggle, &QPushButton::toggled, this, [this, results](bool expanded) {
@@ -153,17 +188,55 @@ void BatchToolDialog::initUi()
             m_expandedLayout = m_splitter->saveState();
         results->setVisible(expanded);
         if (expanded && !m_splitter->restoreState(m_expandedLayout))
-            m_splitter->setSizes({ 390, 235 });
+            m_splitter->setSizes({ 500, 205 });
+        m_splitter->setHandleWidth(10);
+        compactLayout();
     });
     foot->addWidget(m_resultsToggle);
     foot->addWidget(m_progress, 2);
     foot->addWidget(m_summary, 4);
+    foot->addWidget(m_parallelControls);
     foot->addWidget(m_cancel);
-    layout->addLayout(foot);
-    connect(m_toggle, &QPushButton::toggled, this, [this]() {
+    layout->addWidget(footer);
+    connect(m_toggle, &QPushButton::clicked, this, [this]() {
+        if (singlePane())
+            m_pickingDevices = !m_pickingDevices;
+        else
+            m_sidebarHidden = !m_sidebarHidden;
         compactLayout();
-        updateActionButtons();
+        if (m_pickingDevices)
+            m_deviceList->setFocus();
     });
+    connect(new QShortcut(QKeySequence(Qt::CTRL + Qt::Key_B), this), &QShortcut::activated, this, [this]() {
+        if (m_toggle->isVisible())
+            m_toggle->click();
+    });
+    connect(new QShortcut(QKeySequence(Qt::CTRL + Qt::SHIFT + Qt::Key_F), this), &QShortcut::activated, this, [this]() {
+        if (isBusy())
+            return;
+        if (!m_devicePane->isVisible() && m_options->currentIndex() != Overview)
+            m_toggle->click();
+        m_search->setFocus();
+        m_search->selectAll();
+    });
+    m_search->setToolTip(tr("Search devices") + "  Ctrl+Shift+F");
+    connect(new QShortcut(QKeySequence::Find, this), &QShortcut::activated, this, [this]() {
+        if (isBusy())
+            return;
+        auto field = m_options->currentIndex() == Catalog && !m_pickingDevices ? m_options->findChild<QLineEdit *>("catalogSearch") : m_search;
+        if (field && field->isVisible()) {
+            field->setFocus();
+            field->selectAll();
+        }
+    });
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        const QKeySequence shortcut(Qt::CTRL + Qt::Key_1 + i);
+        m_tabs->setTabToolTip(i, m_tabs->tabText(i) + "  " + shortcut.toString(QKeySequence::NativeText));
+        connect(new QShortcut(shortcut, this), &QShortcut::activated, this, [this, i]() {
+            if (m_tabs->isEnabled())
+                m_tabs->setCurrentIndex(i);
+        });
+    }
     connect(m_cancel, &QPushButton::clicked, this, &BatchToolDialog::cancelPending);
     connect(new QShortcut(QKeySequence(Qt::CTRL + Qt::Key_Return), this), &QShortcut::activated, this, [this]() {
         if (m_execute->isVisible())
@@ -174,12 +247,44 @@ void BatchToolDialog::initUi()
         b->setAutoDefault(false);
 }
 
+bool BatchToolDialog::singlePane() const
+{
+    return width() < 1020 || (height() < 620 && m_resultsToggle->isChecked());
+}
+
+void BatchToolDialog::updateDeviceToggle()
+{
+    const bool open = singlePane() ? m_pickingDevices : !m_sidebarHidden;
+    m_toggle->setChecked(open);
+    auto label = !open ? tr("Select devices") : singlePane() ? tr("Back to workspace") : tr("Hide sidebar");
+    if (!open || singlePane())
+        label += "  " + QString::number(m_selectedCount) + "/" + QString::number(m_deviceList->count());
+    if (m_hiddenCount)
+        label += tr(" (%1 hidden)").arg(m_hiddenCount);
+    m_toggle->setText(label);
+    m_toggle->setAccessibleName(label);
+}
+
 void BatchToolDialog::compactLayout()
 {
-    const bool compact = width() < 850;
-    m_toggle->setVisible(compact);
-    m_devicePane->setVisible(!compact || m_toggle->isChecked());
-    m_top->widget(1)->setVisible(!compact || !m_toggle->isChecked());
+    const bool compact = singlePane();
+    const bool overview = m_options->currentIndex() == Overview;
+    if (!compact || overview)
+        m_pickingDevices = false;
+    const int gutter = width() < 900 ? 8 : width() < 1200 ? 12 : 16;
+    const int gap = height() < 650 ? 6 : 12;
+    layout()->setContentsMargins(gutter, gap, gutter, gap);
+    layout()->setSpacing(gap);
+    m_toggle->setVisible(!overview);
+    updateDeviceToggle();
+    m_devicePane->setMaximumWidth(compact ? QWIDGETSIZE_MAX : qBound(324, width() - 706, 480));
+    m_devicePane->setVisible(!overview && (compact ? m_pickingDevices : !m_sidebarHidden));
+    m_top->widget(1)->setVisible(!m_pickingDevices);
+    m_splitter->widget(1)->setVisible(m_resultsToggle->isChecked() && !m_pickingDevices);
+    m_resultsToggle->setEnabled(!m_pickingDevices);
+    m_tabs->setIconSize(width() < 800 ? QSize(16, 16) : QSize(18, 18));
+    if (overview)
+        updateOverviewColumns();
 }
 
 void BatchToolDialog::resizeEvent(QResizeEvent *event)
@@ -193,6 +298,8 @@ void BatchToolDialog::showEvent(QShowEvent *event)
     QDialog::showEvent(event);
     compactLayout();
     m_autoRefresh.start();
+    if (m_options->currentIndex() == Files)
+        syncFileManager({});
     requestRefresh();
 }
 
@@ -208,7 +315,7 @@ void BatchToolDialog::closeEvent(QCloseEvent *event)
         if (m_closePending)
             return;
         QDialog prompt(this);
-        prompt.setWindowTitle(tr("Batch Tools"));
+        prompt.setWindowTitle(tr("Device Center"));
         auto layout = new QVBoxLayout(&prompt);
         layout->addWidget(new QLabel(tr("Closing will cancel the running tasks.")));
         auto buttons = new QDialogButtonBox(QDialogButtonBox::Yes | QDialogButtonBox::No);
@@ -242,6 +349,7 @@ void BatchToolDialog::closeEvent(QCloseEvent *event)
     // Resetting the settings can emit edit signals and update the current page.
     // Stop catalog readers last so a hidden window never starts another query.
     syncCatalog({});
+    syncFileManager({});
     m_closePending = false;
     event->accept();
 }
@@ -498,6 +606,9 @@ QStringList BatchToolDialog::targets() const
     case Packages:
         return m_appAction->currentIndex() > 0 ? packageList() : QStringList();
     case Catalog:
+    case Audit:
+    case Files:
+    case Overview:
         return {};
     default:
         if (currentSettingKey().isEmpty() || m_setValueEdit->text().trimmed().isEmpty())
@@ -546,7 +657,9 @@ void BatchToolDialog::updateActionButtons()
     }
     const QString count = tr("Selected %1 / %2").arg(n).arg(m_deviceList->count());
     m_deviceCount->setText(count);
-    m_toggle->setText(tr("Devices") + " · " + count + (m_toggle->isChecked() ? tr(" · Back") : QString()));
+    m_selectedCount = n;
+    m_hiddenCount = hidden;
+    updateDeviceToggle();
     const int payloads = targets().size();
     m_preview->setText(QString("%1 × %2").arg(n).arg(payloads) + (hidden ? tr(" (%1 hidden)").arg(hidden) : QString()));
     m_fileCount->setText(
@@ -568,32 +681,48 @@ void BatchToolDialog::updateActionButtons()
     if (!m_results.rowCount() && idleNow && m_deviceList->count() && !m_foreground) {
         m_summary->setText(
             !n ? tr("Select an online device")
-               : (payloads || m_options->currentIndex() == Catalog ? tr("Ready")
-                  : m_options->currentIndex() < 2                  ? tr("Add files to continue")
-                                                                   : tr("Check the operation parameters")));
+               : (payloads || m_options->currentIndex() == Catalog || m_options->currentIndex() == Files || m_options->currentIndex() == Overview ? tr("Ready")
+                  : m_options->currentIndex() < 2 ? tr("Add files to continue")
+                                                  : tr("Check the operation parameters")));
     }
     m_fgPkgBtn->setEnabled(idleNow && n && !m_foreground);
     const bool catalog = m_options->currentIndex() == Catalog;
     m_appNavigation->setEnabled(idleNow && !m_foreground);
     syncCatalog(catalog && idleNow && isVisible() && !m_foreground ? chosen : QStringList());
-    if (catalog)
-        m_preview->setText(tr("Double-click for details, or right-click for actions") + (hidden ? tr(" (%1 hidden)").arg(hidden) : QString()));
     m_compareApps->setEnabled(idleNow && n > 1 && !m_foreground);
     m_checkVersions->setEnabled(ApkInfo::supported() && m_options->currentIndex() == Install && m_execute->isEnabled());
     m_devicePane->setEnabled(idleNow);
     m_scroll->setEnabled(idleNow);
     m_tabs->setEnabled(idleNow);
-    if (!idleNow && m_toggle->isChecked())
-        m_toggle->setChecked(false);
+    m_fileNavigation->setEnabled(idleNow);
+    if (m_options->currentIndex() == Overview)
+        updateOverview();
+    const bool browsing = m_options->currentIndex() == Files;
+    syncFileManager(browsing && idleNow && isVisible() && !m_closePending ? chosen : QStringList());
+    if (!idleNow && m_pickingDevices) {
+        m_pickingDevices = false;
+        compactLayout();
+    }
+    m_parallelControls->setVisible(idleNow && m_options->currentIndex() != Overview);
+    m_progress->setVisible(!idleNow);
+    m_cancel->setVisible(!idleNow);
+    if (m_preparing)
+        m_progress->setRange(0, 0);
     m_toggle->setEnabled(idleNow);
     m_parallelSpin->setEnabled(idleNow);
     m_cancel->setEnabled(!idleNow && !m_scheduler.canceling());
     m_export->setEnabled(m_results.rowCount() > 0);
     m_retryBtn->setEnabled(idleNow && m_retryBtn->property("available").toBool());
+    if (m_options->currentIndex() == Audit)
+        updateAuditControls();
 }
 
 void BatchToolDialog::startCurrent()
 {
+    if (m_options->currentIndex() == Audit) {
+        startAudit();
+        return;
+    }
     startFilesOrApps(false);
 }
 
@@ -696,6 +825,8 @@ bool BatchToolDialog::confirm(const QVector<Task> &tasks, const QString &changes
     auto note = new QLabel(
         first.action == Action::Disable || first.action == Action::Uninstall || first.action == Action::ForceStop
             ? tr("Check every package and device. Changing system apps may interrupt essential services.")
+        : first.action == Action::Remove         ? tr("Permanently delete the selected items and all contents of selected folders. This cannot be undone.")
+        : first.action == Action::Upload         ? tr("Existing files and folders will not be replaced. Check every destination.")
         : first.action == Action::Settings       ? tr("Each value will be read again. Matching and unreadable values will not be written.")
         : first.action == Action::RestoreSetting ? tr("Previously unset keys will be removed. Externally changed values will be skipped.")
                                                  : tr("Check all targets before continuing."));
@@ -717,11 +848,10 @@ void BatchToolDialog::dispatchPrepared()
 {
     QVector<Task> ready;
     QStringList changes;
-    QStringList ids;
+    QSet<QString> ids;
     for (const auto &t : m_plan)
-        if (!ids.contains(t.serial))
-            ids << t.serial;
-    if (m_devices.preferred(ids).size() != ids.size()) {
+        ids.insert(t.serial);
+    if (m_devices.preferred(ids.values()).size() != ids.size()) {
         updateActionButtons();
         m_summary->setText(tr("Duplicate connection found. Review USB selection and run again."));
         cancelPending();
@@ -742,7 +872,7 @@ void BatchToolDialog::dispatchPrepared()
     m_skipped = 0;
     for (const auto &task : m_plan) {
         const auto device = m_devices.info(task.serial);
-        const bool changed = (task.isSetting() || !task.transport.isEmpty()) && task.transport != device.transport;
+        const bool changed = (task.isSetting() || task.isFileJob() || !task.transport.isEmpty()) && task.transport != device.transport;
         if (!device.online() || changed) {
             if (!m_retry) {
                 m_summary->setText(tr("Selection changed. Check devices again."));
@@ -803,6 +933,10 @@ void BatchToolDialog::dispatchPrepared()
 
 void BatchToolDialog::cancelPending()
 {
+    if (m_audit.busy()) {
+        m_audit.cancel();
+        return;
+    }
     if (m_scheduler.busy()) {
         m_cancel->setEnabled(false);
         m_summary->setText(tr("Canceling…"));
@@ -886,13 +1020,15 @@ void BatchToolDialog::saveUiState()
         return;
     }
     Config &c = Config::getInstance();
-    c.setBatchUiValue("Size", size());
-    if (m_resultsToggle->isChecked())
+    c.setBatchUiValue("Size", isMaximized() ? normalGeometry().size() : size());
+    c.setBatchUiValue("WideCenter", true);
+    c.setBatchUiValue("SidebarHidden", m_sidebarHidden);
+    if (m_resultsToggle->isChecked() && !m_pickingDevices)
         m_expandedLayout = m_splitter->saveState();
     c.setBatchUiValue("LayoutV2", m_expandedLayout);
     if (m_resultsPreference)
         c.setBatchUiValue("ShowResults", m_resultsToggle->isChecked());
-    if (width() >= 850)
+    if (!singlePane() && !m_devicePane->isHidden())
         c.setBatchUiValue("ColumnsV2", m_top->saveState());
     c.setBatchUiValue("Page", m_options->currentIndex());
     c.setBatchUiValue("Parallel", m_parallelSpin->value());
@@ -913,19 +1049,26 @@ void BatchToolDialog::restoreUiState()
     m_restoringUi = true;
     Config &c = Config::getInstance();
     // snapshot everything first: widgets emit change signals while being filled
-    const QSize sz = c.getBatchUiValue("Size").toSize();
+    const QSize defaultSize(1440, 850);
+    QSize sz = c.getBatchUiValue("Size").toSize();
+    const bool oldDefault = sz == QSize(1060, 710) || sz == QSize(1210, 760);
+    if (!sz.isValid() || (oldDefault && !c.getBatchUiValue("WideCenter", false).toBool()))
+        sz = defaultSize;
+    m_sidebarHidden = c.getBatchUiValue("SidebarHidden", false).toBool();
     const int parallel = c.getBatchUiValue("Parallel", 4).toInt();
     const QStringList hist = c.getBatchUiValue("PkgHistory").toStringList();
     const QString remote = c.getBatchUiValue("RemoteDir").toString();
-    const auto available = (parentWidget() ? parentWidget()->screen() : screen())->availableGeometry().size() - QSize(24, 48);
-    resize((sz.isValid() ? sz : QSize(1060, 710)).expandedTo(QSize(620, 400)).boundedTo(available));
+    const auto available = (parentWidget() ? parentWidget()->screen() : screen())->availableGeometry().size() - QSize(32, 56);
+    resize(sz.expandedTo(QSize(620, 400)).boundedTo(available));
     m_expandedLayout = c.getBatchUiValue("LayoutV2").toByteArray();
     const auto results = c.getBatchUiValue("ShowResults");
     m_resultsPreference = results.isValid();
     m_resultsToggle->setChecked(results.toBool());
     if (!m_top->restoreState(c.getBatchUiValue("ColumnsV2").toByteArray()))
-        m_top->setSizes({ 310, 690 });
-    m_options->setCurrentIndex(qBound(0, c.getBatchUiValue("Page", 0).toInt(), int(Catalog)));
+        m_top->setSizes({ 324, 1060 });
+    m_top->setHandleWidth(14);
+    m_splitter->setHandleWidth(10);
+    m_options->setCurrentIndex(qBound(0, c.getBatchUiValue("Page", int(Overview)).toInt(), int(Overview)));
     defaultToNtp();
     m_parallelSpin->setValue(qBound(1, parallel, 16));
     for (const QString &h : hist) {

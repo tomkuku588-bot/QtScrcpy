@@ -81,7 +81,7 @@ void DeviceInfoProvider::refresh(RefreshMode mode)
         m_list = nullptr;
         cmd->deleteLater();
         const auto lines = cmd->output().split('\n');
-        if (status != ToolCommand::Success || !cmd->output().contains("List of devices attached")) {
+        if (status != ToolCommand::Success || cmd->truncated() || !cmd->output().contains("List of devices attached")) {
             emit refreshed(false, cmd->detail().isEmpty() ? tr("Check the ADB path and connection") : cmd->detail());
             return;
         }
@@ -175,7 +175,13 @@ void DeviceInfoProvider::parseDetails(DeviceInfo &d, const QString &output)
         }
         const auto storage = disk.match(line);
         if (storage.hasMatch()) {
-            d.storage = gib(storage.captured(2).toLongLong()) + " / " + gib(storage.captured(1).toLongLong());
+            bool ok = false;
+            const auto free = storage.captured(2).toLongLong(&ok);
+            const auto total = storage.captured(1).toLongLong();
+            if (ok && total > 0 && free <= total) {
+                d.freeDataKiB = free;
+                d.storage = gib(free) + " / " + gib(total);
+            }
         }
         const auto address = inet.match(line);
         if (address.hasMatch())
@@ -219,8 +225,10 @@ void DeviceInfoProvider::parseDetails(DeviceInfo &d, const QString &output)
     if (ok && scale > 0 && level >= 0 && level <= scale)
         d.battery = QString::number(qRound(100.0 * level / scale));
     const int temp = values.value("temperature").toInt(&ok);
-    if (ok && temp >= -500 && temp <= 1200)
+    if (ok && temp >= -500 && temp <= 1200) {
+        d.batteryTenthsC = temp;
         d.temperature = QString::number(temp / 10.0, 'f', 1) + QStringLiteral(" °C");
+    }
     switch (values.value("status").toInt()) {
     case 2:
         d.power = tr("Charging");
@@ -237,8 +245,10 @@ void DeviceInfoProvider::parseDetails(DeviceInfo &d, const QString &output)
     }
     const auto total = values.value("MemTotal").section(' ', 0, 0).toLongLong();
     const auto available = values.value("MemAvailable").section(' ', 0, 0).toLongLong(&ok);
-    if (total > 0)
-        d.memory = (ok && available >= 0 && available <= total ? gib(available) + " / " : QString()) + gib(total);
+    if (total > 0) {
+        d.availableRamKiB = ok && available >= 0 && available <= total ? available : -1;
+        d.memory = (d.availableRamKiB >= 0 ? gib(available) + " / " : QString()) + gib(total);
+    }
     if (d.android.isEmpty() && values.value("model").isEmpty() && d.battery.isEmpty() && d.sdk.isEmpty())
         d.error = tr("Info unavailable");
 }
@@ -257,7 +267,7 @@ void DeviceInfoProvider::pump()
             device.state = m_info.value(serial).state;
             device.transport = m_info.value(serial).transport;
             device.model = m_info.value(serial).model;
-            if (status == ToolCommand::Success)
+            if (status == ToolCommand::Success && !cmd->truncated())
                 parseDetails(device, cmd->output());
             else
                 device.error = tr("Info unavailable");

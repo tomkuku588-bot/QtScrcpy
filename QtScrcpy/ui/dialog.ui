@@ -148,7 +148,7 @@
          <item>
           <widget class="QPushButton" name="batchToolBtn">
            <property name="text">
-            <string>Batch Tools</string>
+            <string>Device Center</string>
            </property>
           </widget>
          </item>

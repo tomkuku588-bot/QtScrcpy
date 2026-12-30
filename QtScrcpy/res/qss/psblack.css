@@ -735,6 +735,142 @@ BatchToolDialog QPushButton:hover, LanScanDialog QPushButton:hover {
     border-color: #707070;
 }
 
+/* Device center. Keep the navigation and task controls outside the scrolling work area. */
+BatchToolDialog QStackedWidget#operations {
+    border: none;
+}
+BatchToolDialog QFrame#centerHeader, BatchToolDialog QFrame#centerFooter,
+BatchToolDialog QFrame#deviceSidebar, BatchToolDialog QFrame#localBrowser,
+BatchToolDialog QFrame#remoteBrowser {
+    background: #25292e;
+    border: 1px solid #363d45;
+    border-radius: 7px;
+}
+BatchToolDialog QFrame#centerFooter QWidget#parallelControls,
+BatchToolDialog QTabBar#sections {
+    background: transparent;
+}
+BatchToolDialog QTabBar#sections::tab {
+    min-height: 42px;
+    padding: 0 16px;
+    color: #c1ccd6;
+    background: transparent;
+    border: 0;
+    border-bottom: 3px solid transparent;
+}
+BatchToolDialog QTabBar#sections::tab:hover {
+    background: #303841;
+    color: #ffffff;
+}
+BatchToolDialog QTabBar#sections::tab:selected {
+    color: #ffffff;
+    background: #22394d;
+    border-bottom-color: #52adff;
+}
+BatchToolDialog QTabBar#sections::tab:disabled {
+    color: #a1acb7;
+}
+BatchToolDialog QTabBar#sections::tab:selected:focus,
+BatchToolDialog QTabBar#filePages::tab:selected:focus,
+BatchToolDialog QTabBar#appPages::tab:selected:focus {
+    border-bottom-color: #a9d8ff;
+}
+BatchToolDialog QLabel#overviewCount, BatchToolDialog QLabel#taskSummary,
+BatchToolDialog QLabel#fileSelection, BatchToolDialog QLabel#centerEmpty {
+    color: #bfccd9;
+}
+BatchToolDialog QLabel#deviceTitle, BatchToolDialog QLabel#fileTitle {
+    font-size: 15px;
+    font-weight: bold;
+    min-height: 30px;
+}
+BatchToolDialog QPushButton#deviceToggle:checked {
+    background: #304254;
+    border-color: #48647f;
+}
+BatchToolDialog QPushButton#checkVisible, BatchToolDialog QPushButton#clearDevices {
+    border: 1px solid transparent;
+    background: transparent;
+    color: #9ed4ff;
+    padding: 0 5px;
+    min-height: 24px;
+}
+BatchToolDialog QPushButton#checkVisible:hover, BatchToolDialog QPushButton#clearDevices:hover {
+    background: #354250;
+}
+BatchToolDialog QPushButton#removeFile:enabled {
+    color: #ffb4ab;
+}
+BatchToolDialog QPushButton#removeFile:enabled:hover {
+    background: #5a3435;
+}
+BatchToolDialog QPushButton#fileNavButton {
+    padding: 0;
+}
+BatchToolDialog QPushButton#fileNavButton:focus,
+BatchToolDialog QPushButton#checkVisible:focus, BatchToolDialog QPushButton#clearDevices:focus,
+BatchToolDialog QPushButton#deviceToggle:focus {
+    border-color: #86c8ff;
+}
+BatchToolDialog QSplitter#fileColumns::handle,
+BatchToolDialog QSplitter#centerColumns::handle,
+BatchToolDialog QSplitter#centerRows::handle {
+    background: transparent;
+}
+BatchToolDialog QSplitter#fileColumns::handle:hover,
+BatchToolDialog QSplitter#centerColumns::handle:hover,
+BatchToolDialog QSplitter#centerRows::handle:hover {
+    background: #355572;
+}
+BatchToolDialog QListWidget#devices, BatchToolDialog QTableView#overviewTable,
+BatchToolDialog QTreeView#localFiles, BatchToolDialog QTableView#deviceFiles,
+BatchToolDialog QTableView#auditTable, BatchToolDialog QTableView#auditDetails,
+BatchToolDialog QTableView#results, BatchToolDialog QTableView#settingComparison,
+BatchToolDialog QTableView#catalogTable {
+    background: #1f2226;
+    alternate-background-color: #24282d;
+    border: 1px solid #393f47;
+    border-radius: 5px;
+}
+BatchToolDialog QListWidget#devices::item {
+    border-radius: 4px;
+    padding: 3px 6px;
+}
+BatchToolDialog QListWidget#devices::item:hover {
+    background: #323b44;
+}
+BatchToolDialog QListWidget#devices::item:selected,
+BatchToolDialog QListWidget#devices::item:selected:!active,
+BatchToolDialog QTreeView#localFiles::item:selected:!active,
+BatchToolDialog QTableView#deviceFiles::item:selected:!active,
+BatchToolDialog QTableView#overviewTable::item:selected:!active {
+    background: #1b4566;
+    color: #ffffff;
+}
+BatchToolDialog QListWidget#devices:focus, BatchToolDialog QTableView:focus,
+BatchToolDialog QTreeView#localFiles:focus {
+    border: 1px solid #72bbff;
+}
+BatchToolDialog QTableView#deviceFiles QHeaderView::section,
+BatchToolDialog QTreeView#localFiles QHeaderView::section,
+BatchToolDialog QTableView#catalogTable QHeaderView::section,
+BatchToolDialog QTableView#auditTable QHeaderView::section,
+BatchToolDialog QTableView#auditDetails QHeaderView::section,
+BatchToolDialog QTableView#results QHeaderView::section,
+BatchToolDialog QTableView#settingComparison QHeaderView::section,
+BatchToolDialog QTableView#overviewTable QHeaderView::section {
+    background: #30363d;
+    color: #d1dce7;
+    min-height: 30px;
+    font-weight: normal;
+    border-right: none;
+    border-bottom: 1px solid #414952;
+}
+BatchToolDialog QTreeView#localFiles::item {
+    min-height: 30px;
+}
+
+BatchToolDialog QTabBar#filePages::tab,
 BatchToolDialog QTabBar#appPages::tab {
     background: transparent;
     min-height: 26px;
@@ -743,10 +879,12 @@ BatchToolDialog QTabBar#appPages::tab {
     border-radius: 4px;
 }
 
+BatchToolDialog QTabBar#filePages::tab:hover,
 BatchToolDialog QTabBar#appPages::tab:hover {
     background: #353535;
 }
 
+BatchToolDialog QTabBar#filePages::tab:selected,
 BatchToolDialog QTabBar#appPages::tab:selected {
     color: #a5d9ff;
     background: #174769;
@@ -786,6 +924,8 @@ QWidget#installedApps QFrame#appSummary QLineEdit#appStatus[enabledApp="true"] {
 }
 
 QDialog#appComparison QTableView#matrix::item:selected:!active,
+BatchToolDialog QTableView#auditTable::item:selected:!active,
+BatchToolDialog QTableView#auditDetails::item:selected:!active,
 QDialog#deviceManager QTableView#savedDevices::item:selected:!active,
 QWidget#installedApps QTableView#catalogTable::item:selected:!active {
     background: #184568;
@@ -802,6 +942,8 @@ BatchToolDialog QComboBox#catalogDevice::drop-down, BatchToolDialog QComboBox#ca
     width: 21px;
 }
 
+BatchToolDialog QPushButton#uploadFile:enabled,
+BatchToolDialog QPushButton#downloadFile:enabled,
 BatchToolDialog QPushButton#appActions:enabled,
 BatchToolDialog QPushButton#execute:enabled, LanScanDialog QPushButton#startScan:enabled,
 LanScanDialog QPushButton#connectSelected:enabled {
@@ -809,6 +951,8 @@ LanScanDialog QPushButton#connectSelected:enabled {
     border-color: #1886dc;
 }
 
+BatchToolDialog QPushButton#uploadFile:enabled:hover,
+BatchToolDialog QPushButton#downloadFile:enabled:hover,
 BatchToolDialog QPushButton#appActions:hover,
 BatchToolDialog QPushButton#execute:hover, LanScanDialog QPushButton#startScan:hover,
 LanScanDialog QPushButton#connectSelected:hover {

@@ -12,8 +12,12 @@ set(QC_TOOL_SOURCES
     batch/batchtask.h
     batch/devicebook.cpp
     batch/devicebook.h
+    batch/deviceaudit.cpp
+    batch/deviceaudit.h
     batch/deviceinfoprovider.cpp
     batch/deviceinfoprovider.h
+    batch/filetransfer.cpp
+    batch/filetransfer.h
     batch/settingtask.cpp
     lan/lansession.cpp
     lan/lansession.h
@@ -27,6 +31,9 @@ set(QC_TOOL_SOURCES
     ui/batchtoolpages.cpp
     ui/batchtoolresults.cpp
     ui/deviceinfodialog.cpp
+    ui/deviceauditpage.cpp
+    ui/devicecenter.cpp
+    ui/filemanagerpage.cpp
     ui/devicemanagement.cpp
     ui/lanscandialog.cpp
     ui/lanscandialog.h

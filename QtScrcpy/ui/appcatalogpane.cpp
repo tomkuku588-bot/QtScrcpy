@@ -437,7 +437,7 @@ BatchToolDialog::CatalogPane::CatalogPane(BatchToolDialog *dialog) : owner(dialo
 #endif
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(6);
+    layout->setSpacing(10);
     auto top = new QHBoxLayout;
     device = new QComboBox;
     device->setObjectName("catalogDevice");
@@ -456,7 +456,8 @@ BatchToolDialog::CatalogPane::CatalogPane(BatchToolDialog *dialog) : owner(dialo
     search->setObjectName("catalogSearch");
     search->setClearButtonEnabled(true);
     search->setPlaceholderText(tr("Search apps"));
-    search->setToolTip(tr("Search name, package, version or device"));
+    search->setToolTip(tr("Search name, package, version or device")+"  Ctrl+F");
+    search->setAccessibleName(tr("Search apps"));
     kind = new QComboBox;
     kind->setObjectName("catalogFilter");
     kind->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -484,7 +485,9 @@ BatchToolDialog::CatalogPane::CatalogPane(BatchToolDialog *dialog) : owner(dialo
     table->setContextMenuPolicy(Qt::CustomContextMenu);
     table->setModel(&model);
     table->verticalHeader()->hide();
-    table->verticalHeader()->setDefaultSectionSize(qMax(31, table->fontMetrics().height() + 12));
+    table->verticalHeader()->setDefaultSectionSize(qMax(35, table->fontMetrics().height() + 14));
+    table->setShowGrid(false);
+    table->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     table->setAlternatingRowColors(true);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::ExtendedSelection);

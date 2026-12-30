@@ -5,6 +5,15 @@
         <file>image/videoform/phone-h.png</file>
         <file>image/videoform/phone-v.png</file>
         <file>qss/psblack.css</file>
+        <file>image/center/overview.svg</file>
+        <file>image/center/apps.svg</file>
+        <file>image/center/folder.svg</file>
+        <file>image/center/checks.svg</file>
+        <file>image/center/settings.svg</file>
+        <file>image/center/sidebar.svg</file>
+        <file>image/center/refresh.svg</file>
+        <file>image/center/up.svg</file>
+        <file>image/center/results.svg</file>
         <file>qss/psblack/add_bottom.png</file>
         <file>qss/psblack/add_left.png</file>
         <file>qss/psblack/add_right.png</file>

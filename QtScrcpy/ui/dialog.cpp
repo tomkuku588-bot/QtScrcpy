@@ -219,6 +219,7 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
 Dialog::~Dialog()
 {
     qDebug() << "~Dialog()";
+    delete m_batchDialog.data();
     updateBootConfig(false);
     qsc::IDeviceManage::getInstance().disconnectAllDevice();
     delete ui;
@@ -1745,13 +1746,16 @@ void Dialog::on_codecModeBox_currentIndexChanged(int index)
 void Dialog::on_batchToolBtn_clicked()
 {
     if (!m_batchDialog) {
-        m_batchDialog = new BatchToolDialog(this);
+        // A separate top-level window stays usable when the mirror launcher is minimized.
+        m_batchDialog = new BatchToolDialog;
         connect(m_batchDialog.data(), &BatchToolDialog::deviceReconnected, this, [this]() { m_toolRefresh.start(); });
         connect(m_batchDialog.data(), &BatchToolDialog::idle, this, [this]() {
             if (m_quitting)
                 requestQuit();
         }, Qt::QueuedConnection);
     }
+    if (m_batchDialog->isMinimized())
+        m_batchDialog->setWindowState(m_batchDialog->windowState() & ~Qt::WindowMinimized);
     m_batchDialog->show();
     m_batchDialog->raise();
     m_batchDialog->activateWindow();

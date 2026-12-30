@@ -22,7 +22,12 @@ namespace batch
         ForceStop,
         CheckApk,
         Enable,
-        Disable
+        Disable,
+        Upload,
+        Download,
+        Rename,
+        Remove,
+        MakeDirectory
     };
     enum class State
     {
@@ -50,6 +55,13 @@ namespace batch
         QString settingValue;
         QString expectedSetting;
         QString transport;
+        QString fileStamp;
+        bool folder = false;
+        bool isFileJob() const
+        {
+            return action == Action::Upload || action == Action::Download || action == Action::Rename || action == Action::Remove
+                   || action == Action::MakeDirectory;
+        }
         bool isSetting() const
         {
             return action == Action::Settings || action == Action::ReadSetting || action == Action::RestoreSetting;
@@ -85,6 +97,7 @@ namespace batch
     QString stateName(State state);
     QString friendlyError(const QString &raw);
 
+    class FileJob;
     class Executor : public QObject
     {
         Q_OBJECT
@@ -103,6 +116,7 @@ namespace batch
 
     signals:
         void finished(batch::State state, const QString &detail, const QString &output, bool unavailable, bool missing);
+        void transferred(quint64 id, qint64 bytes, qint64 total, int filesDone, int filesTotal);
 
     private:
         enum class Step
@@ -117,6 +131,7 @@ namespace batch
         void checkVersion(bool verifying);
         Task m_task;
         ToolCommand *m_process = nullptr;
+        FileJob *m_file = nullptr;
         bool m_cancel = false;
     };
 
@@ -133,7 +148,7 @@ namespace batch
         }
         bool canceling() const
         {
-            return m_cancel;
+            return m_running && m_cancel;
         }
         int pending(const QString &serial) const;
         int count(State state) const
@@ -150,6 +165,7 @@ namespace batch
         }
     signals:
         void dispatched(const batch::Task &task);
+        void transferred(quint64 id, qint64 bytes, qint64 total, int filesDone, int filesTotal);
         void settingObserved(const batch::Task &task, const batch::SettingReport &report);
         void settled(quint64 id, batch::State state, const QString &detail, const QString &output);
         void progress();

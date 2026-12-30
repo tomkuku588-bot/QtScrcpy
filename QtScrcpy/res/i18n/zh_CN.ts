@@ -493,8 +493,8 @@
         <translation>精简模式</translation>
     </message>
     <message>
-        <source>Batch Tools</source>
-        <translation>批量工具</translation>
+        <source>Device Center</source>
+        <translation>设备管理中心</translation>
     </message>
     <message>
         <source>Scan LAN</source>
@@ -691,6 +691,502 @@
 </context>
 <context>
     <name>BatchToolDialog</name>
+    <message>
+        <source>Hide sidebar</source>
+        <translation>收起设备栏</translation>
+    </message>
+    <message>
+        <source>Select devices</source>
+        <translation>选择设备</translation>
+    </message>
+    <message>
+        <source>Device list</source>
+        <translation>设备列表</translation>
+    </message>
+    <message>
+        <source>Search devices</source>
+        <translation>搜索设备</translation>
+    </message>
+    <message>
+        <source>Back to workspace</source>
+        <translation>返回操作页</translation>
+    </message>
+    <message>
+        <source>Show or hide devices (Ctrl+B)</source>
+        <translation>显示或收起设备列表  Ctrl+B</translation>
+    </message>
+    <message>
+        <source>Show or hide results (Ctrl+J)</source>
+        <translation>展开或收起任务结果  Ctrl+J</translation>
+    </message>
+    <message>
+        <source>Reset filters</source>
+        <translation>重置筛选</translation>
+    </message>
+    <message>
+        <source>No matching devices. Reset the filters.</source>
+        <translation>没有匹配的设备，请重置筛选。</translation>
+    </message>
+    <message>
+        <source>Connect a device and refresh the list.</source>
+        <translation>请连接设备，然后点击刷新。</translation>
+    </message>
+    <message>
+        <source>Upload to the current device only</source>
+        <translation>只上传至当前设备的目录</translation>
+    </message>
+    <message>
+        <source>Download to the open local folder</source>
+        <translation>下载至左侧打开的本地目录</translation>
+    </message>
+    <message>
+        <source>Use the same target folder on every selected device</source>
+        <translation>分发至每台勾选设备的相同目录</translation>
+    </message>
+    <message>
+        <source>Device folder</source>
+        <translation>设备目录</translation>
+    </message>
+    <message>
+        <source>Local folder</source>
+        <translation>本地目录</translation>
+    </message>
+    <message>
+        <source>Storage unavailable or path contains a symbolic link</source>
+        <translation>存储不可用或路径包含符号链接</translation>
+    </message>
+    <message>
+        <source>Current device</source>
+        <translation>当前设备</translation>
+    </message>
+    <message>
+        <source>Device Center</source>
+        <translation>设备管理中心</translation>
+    </message>
+    <message>
+        <source>Overview</source>
+        <translation>设备总览</translation>
+    </message>
+    <message>
+        <source>File manager</source>
+        <translation>文件管理</translation>
+    </message>
+    <message>
+        <source>Browse files</source>
+        <translation>双栏浏览</translation>
+    </message>
+    <message>
+        <source>Quick push</source>
+        <translation>快速推送</translation>
+    </message>
+    <message>
+        <source>Existing files are kept</source>
+        <translation>同名文件和文件夹不会被覆盖</translation>
+    </message>
+    <message>
+        <source>Permanently delete the selected items and all contents of selected folders. This cannot be undone.</source>
+        <translation>将永久删除所选文件和文件夹内的所有内容，无法撤销。</translation>
+    </message>
+    <message>
+        <source>Existing files and folders will not be replaced. Check every destination.</source>
+        <translation>请核对每台设备的目标路径。遇到同名文件或文件夹时将保留原内容，任务会标记为失败。</translation>
+    </message>
+    <message>
+        <source>Select visible</source>
+        <translation>全选可见设备</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>连接</translation>
+    </message>
+    <message>
+        <source>%1 online   ·   %2 unavailable   ·   %3 selected</source>
+        <translation>在线 %1   ·   不可用 %2   ·   已选 %3</translation>
+    </message>
+    <message>
+        <source>Upload →</source>
+        <translation>上传 →</translation>
+    </message>
+    <message>
+        <source>← Download</source>
+        <translation>← 下载</translation>
+    </message>
+    <message>
+        <source>Distribute to selected (%1)</source>
+        <translation>分发到勾选设备 (%1)</translation>
+    </message>
+    <message>
+        <source>Upload</source>
+        <translation>上传</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>下载</translation>
+    </message>
+    <message>
+        <source>Delete from device</source>
+        <translation>从设备删除</translation>
+    </message>
+    <message>
+        <source>Rename on device</source>
+        <translation>在设备上重命名</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>新建文件夹</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>Move to trash</source>
+        <translation>移到回收站</translation>
+    </message>
+    <message>
+        <source>Local</source>
+        <translation>本地</translation>
+    </message>
+    <message>
+        <source>Choose folder</source>
+        <translation>选择目录</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>上级</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Modified</source>
+        <translation>修改时间</translation>
+    </message>
+    <message>
+        <source>Cannot open local directory</source>
+        <translation>无法打开本地目录</translation>
+    </message>
+    <message>
+        <source>Invalid file name or path</source>
+        <translation>文件名或路径无效</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>正在加载…</translation>
+    </message>
+    <message>
+        <source>Incomplete or unsupported directory listing</source>
+        <translation>目录信息不完整或设备不支持读取</translation>
+    </message>
+    <message>
+        <source>%1 items   ·   %2 selected</source>
+        <translation>共 %1 项   ·   已选 %2 项</translation>
+    </message>
+    <message>
+        <source>Press Enter to open this path</source>
+        <translation>按回车键打开此路径</translation>
+    </message>
+    <message>
+        <source>Local name for this item</source>
+        <translation>输入本地文件或文件夹名称</translation>
+    </message>
+    <message>
+        <source>Device name for this item</source>
+        <translation>输入设备上的文件或文件夹名称</translation>
+    </message>
+    <message>
+        <source>Move %1 local items to the trash?</source>
+        <translation>确定将本地选中的 %1 项移到回收站吗？</translation>
+    </message>
+    <message>
+        <source>Cannot move to trash</source>
+        <translation>无法移到回收站</translation>
+    </message>
+    <message>
+        <source>Destination already exists</source>
+        <translation>目标已存在，请更名或更换目录</translation>
+    </message>
+    <message>
+        <source>Source changed or unavailable. Refresh and select again.</source>
+        <translation>源文件已变化或不可用，请刷新后重新选择</translation>
+    </message>
+    <message>
+        <source>Write only inside shared storage or /data/local/tmp</source>
+        <translation>仅支持在共享存储或 /data/local/tmp 内写入和修改</translation>
+    </message>
+    <message>
+        <source>Unsupported or unreadable item</source>
+        <translation>不支持或无法读取此项目</translation>
+    </message>
+    <message>
+        <source>Folder too large</source>
+        <translation>目录过大，单次最多处理 50,000 项</translation>
+    </message>
+    <message>
+        <source>Cannot create local directory</source>
+        <translation>无法创建本地目录</translation>
+    </message>
+    <message>
+        <source>Cannot save local file or folder</source>
+        <translation>无法保存本地文件或文件夹</translation>
+    </message>
+    <message>
+        <source>Download complete</source>
+        <translation>下载完成</translation>
+    </message>
+    <message>
+        <source>Upload complete</source>
+        <translation>上传完成</translation>
+    </message>
+    <message>
+        <source>Temporary folder may remain</source>
+        <translation>临时目录可能未清理</translation>
+    </message>
+    <message>
+        <source>Cannot start ADB</source>
+        <translation>无法启动 ADB</translation>
+    </message>
+    <message>
+        <source>Duplicate file names</source>
+        <translation>文件名冲突</translation>
+    </message>
+    <message>
+        <source>File changed or transfer incomplete</source>
+        <translation>文件已变更或传输不完整</translation>
+    </message>
+    <message>
+        <source>Batch review</source>
+        <translation>批量处理</translation>
+    </message>
+    <message>
+        <source>Reading devices (%1/%2)</source>
+        <translation>正在读取设备  %1 / %2</translation>
+    </message>
+    <message>
+        <source>Check rules</source>
+        <translation>巡检规则</translation>
+    </message>
+    <message>
+        <source>Observe only</source>
+        <translation>仅查看</translation>
+    </message>
+    <message>
+        <source>Battery and capacity</source>
+        <translation>电量、温度与可用容量</translation>
+    </message>
+    <message>
+        <source>Min battery</source>
+        <translation>最低电量</translation>
+    </message>
+    <message>
+        <source>Max temperature</source>
+        <translation>最高电池温度</translation>
+    </message>
+    <message>
+        <source>Min free RAM</source>
+        <translation>最低可用内存</translation>
+    </message>
+    <message>
+        <source>Min free storage</source>
+        <translation>最低可用存储</translation>
+    </message>
+    <message>
+        <source>Time and automatic synchronization</source>
+        <translation>时间与自动校时</translation>
+    </message>
+    <message>
+        <source>Max clock offset</source>
+        <translation>最大时间偏差</translation>
+    </message>
+    <message>
+        <source>System settings and proxy</source>
+        <translation>系统设置与代理</translation>
+    </message>
+    <message>
+        <source>Animation scale</source>
+        <translation>动画倍率</translation>
+    </message>
+    <message>
+        <source>Active IPv4 interface</source>
+        <translation>网络接口已启用且有 IPv4 地址</translation>
+    </message>
+    <message>
+        <source>Installed app (primary user)</source>
+        <translation>指定应用（主用户）</translation>
+    </message>
+    <message>
+        <source>Same across devices</source>
+        <translation>设备间版本一致</translation>
+    </message>
+    <message>
+        <source>Connections are always checked. Blank targets show the current value. Clock offset is estimated against this computer.</source>
+        <translation>始终检查连接状态。未指定目标值时仅展示当前值。时间偏差以本机时钟为基准估算。</translation>
+    </message>
+    <message>
+        <source>Save rules</source>
+        <translation>保存规则</translation>
+    </message>
+    <message>
+        <source>Checked devices</source>
+        <translation>勾选设备</translation>
+    </message>
+    <message>
+        <source>Visible devices (incl. offline)</source>
+        <translation>可见设备（含离线）</translation>
+    </message>
+    <message>
+        <source>Export all checks for the filtered devices</source>
+        <translation>导出筛选后设备的全部巡检项</translation>
+    </message>
+    <message>
+        <source>Recheck</source>
+        <translation>按原范围复检</translation>
+    </message>
+    <message>
+        <source>Use the devices and rules from this report, regardless of the current selection.</source>
+        <translation>沿用这份报告中的设备和规则，不受当前勾选范围影响。</translation>
+    </message>
+    <message>
+        <source>Issues only</source>
+        <translation>仅看问题</translation>
+    </message>
+    <message>
+        <source>Findings</source>
+        <translation>发现的问题</translation>
+    </message>
+    <message>
+        <source>Free storage</source>
+        <translation>可用存储</translation>
+    </message>
+    <message>
+        <source>Check item</source>
+        <translation>巡检项</translation>
+    </message>
+    <message>
+        <source>Expected</source>
+        <translation>期望值</translation>
+    </message>
+    <message>
+        <source>Review affected devices</source>
+        <translation>带入处理页</translation>
+    </message>
+    <message>
+        <source>Select matching devices and open the relevant page. No changes are applied.</source>
+        <translation>勾选当前筛选结果中符合条件的设备，打开对应页面，不自动执行操作。</translation>
+    </message>
+    <message>
+        <source>Run checks (%1)</source>
+        <translation>开始巡检（%1）</translation>
+    </message>
+    <message>
+        <source>Read only</source>
+        <translation>只读巡检</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>连接状态</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>网络地址</translation>
+    </message>
+    <message>
+        <source>Ready to check %1 devices</source>
+        <translation>待巡检 %1 台设备</translation>
+    </message>
+    <message>
+        <source>Select devices or choose the visible list</source>
+        <translation>请勾选设备，或将巡检范围切换为可见设备</translation>
+    </message>
+    <message>
+        <source>Choose devices and review the check rules.</source>
+        <translation>选择设备后可调整巡检规则。</translation>
+    </message>
+    <message>
+        <source>Check report</source>
+        <translation>巡检报告</translation>
+    </message>
+    <message>
+        <source>Rules changed since this report</source>
+        <translation>规则已更改，请重新开始巡检</translation>
+    </message>
+    <message>
+        <source>No matching devices</source>
+        <translation>没有符合条件的设备</translation>
+    </message>
+    <message>
+        <source>Device checks</source>
+        <translation>设备巡检</translation>
+    </message>
+    <message>
+        <source>Check time</source>
+        <translation>巡检时间</translation>
+    </message>
+    <message>
+        <source>Check status</source>
+        <translation>单项状态</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>未知</translation>
+    </message>
+    <message>
+        <source>Installed and enabled</source>
+        <translation>已安装且已启用</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>正常</translation>
+    </message>
+    <message>
+        <source>Warning</source>
+        <translation>警告</translation>
+    </message>
+    <message>
+        <source>Abnormal</source>
+        <translation>异常</translation>
+    </message>
+    <message>
+        <source>Enter a package and a numeric version code</source>
+        <translation>请填写包名和数字版本号</translation>
+    </message>
+    <message>
+        <source>Device read</source>
+        <translation>读取设备</translation>
+    </message>
+    <message>
+        <source>Incomplete response</source>
+        <translation>返回数据不完整</translation>
+    </message>
+    <message>
+        <source>Available RAM</source>
+        <translation>可用内存</translation>
+    </message>
+    <message>
+        <source>System default</source>
+        <translation>系统默认</translation>
+    </message>
+    <message>
+        <source>Configured</source>
+        <translation>已设置</translation>
+    </message>
+    <message>
+        <source>No IPv4 address</source>
+        <translation>没有 IPv4 地址</translation>
+    </message>
+    <message>
+        <source>One connection per device</source>
+        <translation>每台设备保留一个连接</translation>
+    </message>
     <message>
         <source>By package name</source>
         <translation>按包名操作</translation>
@@ -1582,10 +2078,6 @@
     <message>
         <source>ADB exited unexpectedly</source>
         <translation>ADB 进程意外退出</translation>
-    </message>
-    <message>
-        <source>Batch Tools</source>
-        <translation>批量工具</translation>
     </message>
     <message>
         <source>Devices</source>

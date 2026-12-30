@@ -19,6 +19,8 @@ struct DeviceInfo
     bool sameDevice(const DeviceInfo &other) const;
     QString manufacturer, brand, product, abi, hardware, sdk, build, patch;
     QString resolution, density, memory, storage, power, temperature, zone, locale, autoTime, ntp;
+    qint64 availableRamKiB = -1, freeDataKiB = -1;
+    int batteryTenthsC = -1000;
     bool online() const
     {
         return state == "device";

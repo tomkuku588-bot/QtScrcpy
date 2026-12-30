@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPainter>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollArea>
@@ -21,13 +22,64 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStyledItemDelegate>
 #include <QTabBar>
+#include <QTableWidget>
 #include <QTextDocument>
 #include <QVBoxLayout>
 
 using namespace batch;
 namespace
 {
+    // Keep Qt's checkbox, selection and keyboard handling. Give device identity
+    // and connection details separate lines so long serial numbers can elide.
+    class DeviceDelegate final : public QStyledItemDelegate
+    {
+    public:
+        using QStyledItemDelegate::QStyledItemDelegate;
+        QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &) const override
+        {
+            return QSize(0, 2 * option.fontMetrics.height() + 22);
+        }
+        void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+        {
+            QStyleOptionViewItem opt(option);
+            initStyleOption(&opt, index);
+            const auto lines = index.data(Qt::DisplayRole).toString();
+            const auto title = lines.section('\n', 0, 0);
+            const auto detail = lines.section('\n', 1);
+            auto style = opt.widget->style();
+            const bool checked = opt.checkState == Qt::Checked;
+            const bool enabled = opt.state & QStyle::State_Enabled;
+            if (checked)
+                opt.state |= QStyle::State_Selected;
+            auto area = opt.rect.adjusted(0, 0, -8, 0);
+            area.setLeft(style->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &opt, opt.widget).right() + 9);
+            opt.text.clear();
+            style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, opt.widget);
+            painter->save();
+            painter->setClipRect(area);
+            const bool selected = opt.state & QStyle::State_Selected;
+            const auto fg = opt.palette.color(enabled ? QPalette::Active : QPalette::Disabled, selected ? QPalette::HighlightedText : QPalette::Text);
+            QFont titleFont = opt.font;
+            titleFont.setBold(checked);
+            painter->setFont(titleFont);
+            painter->setPen(fg);
+            auto top = area;
+            top.setBottom(area.center().y() - 1);
+            painter->drawText(top, Qt::AlignLeft | Qt::AlignBottom, QFontMetrics(titleFont).elidedText(title, Qt::ElideRight, area.width()));
+            auto bottom = area;
+            bottom.setTop(area.center().y() + 3);
+            painter->setFont(opt.font);
+            auto secondary = fg;
+            if (enabled)
+                secondary.setAlpha(200);
+            painter->setPen(secondary);
+            painter->drawText(bottom, Qt::AlignLeft | Qt::AlignTop, opt.fontMetrics.elidedText(detail, Qt::ElideMiddle, area.width()));
+            painter->restore();
+        }
+    };
+
     struct SettingsPreset
     {
         const char *key;
@@ -74,18 +126,24 @@ namespace
 
 QWidget *BatchToolDialog::buildDevices()
 {
-    auto pane = new QWidget;
+    auto pane = new QFrame;
+    pane->setObjectName("deviceSidebar");
+    pane->setMinimumWidth(286);
+    pane->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
     auto layout = new QVBoxLayout(pane);
-    layout->setSpacing(9);
-    layout->setContentsMargins(0, 0, 6, 0);
+    layout->setSpacing(10);
+    layout->setContentsMargins(12, 12, 12, 12);
     auto title = new QHBoxLayout;
+    auto heading = new QLabel(tr("Device list"));
+    heading->setObjectName("deviceTitle");
+    title->addWidget(heading, 1);
     m_deviceCount = new QLabel;
     m_deviceCount->setObjectName("selection");
     m_refresh = new QPushButton(tr("Refresh"));
-    title->addWidget(m_deviceCount, 1);
+    m_refresh->setIcon(QIcon(":/image/center/refresh.svg"));
     title->addWidget(m_refresh);
     layout->addLayout(title);
-    auto groupRow = new QHBoxLayout;
+    auto groupRow = m_groupRow = new QHBoxLayout;
     m_groupFilter = new QComboBox;
     m_groupFilter->setObjectName("deviceGroup");
     m_groupFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -94,38 +152,52 @@ QWidget *BatchToolDialog::buildDevices()
     auto manage = new QPushButton(tr("Manage"));
     manage->setObjectName("manageDevices");
     groupRow->addWidget(m_groupFilter, 1);
-    groupRow->addWidget(manage);
-    layout->addLayout(groupRow);
+
     connect(manage, &QPushButton::clicked, this, &BatchToolDialog::showDeviceManager);
     connect(m_groupFilter, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BatchToolDialog::filterDevices);
     m_search = new QLineEdit;
     m_search->setPlaceholderText(tr("Alias, tag, model, serial or IP"));
     m_search->setClearButtonEnabled(true);
-    auto searchRow = new QHBoxLayout;
+    auto searchRow = m_searchRow = new QHBoxLayout;
     m_connectionFilter = new QComboBox;
     m_connectionFilter->setObjectName("deviceConnection");
     m_connectionFilter->addItem(tr("All links"), QString());
     for (const auto &kind : { "USB", "Wi-Fi", "EMU" })
         m_connectionFilter->addItem(kind, kind);
-    searchRow->addWidget(m_connectionFilter);
+    m_search->setObjectName("deviceSearch");
+    m_search->setAccessibleName(tr("Search devices"));
+    m_groupFilter->setAccessibleName(tr("Group"));
+    m_connectionFilter->setAccessibleName(tr("Link"));
+    groupRow->addWidget(m_connectionFilter);
     searchRow->addWidget(m_search, 1);
     layout->addLayout(searchRow);
+    layout->addLayout(groupRow);
+    auto selection = new QHBoxLayout;
+    m_selectAll = new QPushButton(tr("Select All"));
+    m_selectAll->setObjectName("checkVisible");
+    auto clear = new QPushButton(tr("Clear Selection"));
+    clear->setObjectName("clearDevices");
+    selection->addWidget(m_deviceCount, 1);
+    selection->addWidget(m_selectAll);
+    selection->addWidget(clear);
+    layout->addLayout(selection);
     connect(m_connectionFilter, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &BatchToolDialog::filterDevices);
     m_deviceList = new QListWidget;
     m_deviceList->setObjectName("devices");
     m_deviceList->setTextElideMode(Qt::ElideMiddle);
     m_deviceList->setAcceptDrops(false);
-    m_deviceList->setSpacing(2);
-    m_deviceList->setAlternatingRowColors(true);
+    m_deviceList->setItemDelegate(new DeviceDelegate(m_deviceList));
+    m_deviceList->setAccessibleName(tr("Device list"));
+    m_deviceList->setUniformItemSizes(true);
+    m_deviceList->setSelectionMode(QAbstractItemView::NoSelection);
+    m_deviceList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_deviceList->setSpacing(1);
     layout->addWidget(m_deviceList, 1);
     auto buttons = new QHBoxLayout;
-    m_selectAll = new QPushButton(tr("Select All"));
-    auto clear = new QPushButton(tr("Clear Selection"));
     auto info = new QPushButton(tr("Device Info"));
     info->setToolTip(tr("Device Info / Export"));
     info->setObjectName("showDeviceInfo");
-    buttons->addWidget(m_selectAll);
-    buttons->addWidget(clear);
+    buttons->addWidget(manage);
     buttons->addWidget(info);
     layout->addLayout(buttons);
     connect(m_selectAll, &QPushButton::clicked, this, &BatchToolDialog::onSelectAllDevices);
@@ -155,15 +227,33 @@ QWidget *BatchToolDialog::buildPages()
 {
     auto pane = new QWidget;
     auto layout = new QVBoxLayout(pane);
-    layout->setSpacing(9);
-    layout->setContentsMargins(6, 0, 0, 0);
+    layout->setSpacing(10);
+    layout->setContentsMargins(0, 0, 0, 0);
     m_tabs = new QTabBar;
     m_tabs->setObjectName("sections");
     m_tabs->setElideMode(Qt::ElideRight);
-    m_tabs->addTab(tr("File transfer"));
-    m_tabs->addTab(tr("App management"));
-    m_tabs->addTab(tr("System settings"));
-    layout->addWidget(m_tabs);
+    m_tabs->setDrawBase(false);
+    m_tabs->setExpanding(false);
+    m_tabs->setAccessibleName(tr("Device Center"));
+    m_tabs->addTab(QIcon(":/image/center/overview.svg"), tr("Overview"));
+    m_tabs->addTab(QIcon(":/image/center/apps.svg"), tr("App management"));
+    m_tabs->addTab(QIcon(":/image/center/folder.svg"), tr("File manager"));
+    m_tabs->addTab(QIcon(":/image/center/checks.svg"), tr("Device checks"));
+    m_tabs->addTab(QIcon(":/image/center/settings.svg"), tr("System settings"));
+
+    m_fileNavigation = new QWidget;
+    auto fileHeader = new QHBoxLayout(m_fileNavigation);
+    fileHeader->setContentsMargins(0, 0, 0, 0);
+    m_fileTabs = new QTabBar;
+    m_fileTabs->setDrawBase(false);
+    m_fileTabs->setObjectName("filePages");
+    m_fileTabs->setExpanding(false);
+    m_fileTabs->addTab(tr("Browse files"));
+    m_fileTabs->addTab(tr("Quick push"));
+    fileHeader->addWidget(m_fileTabs, 1);
+    m_fileActions = new QWidget;
+    fileHeader->addWidget(m_fileActions);
+    layout->addWidget(m_fileNavigation);
 
     m_appNavigation = new QWidget;
     auto appHeader = new QHBoxLayout(m_appNavigation);
@@ -192,7 +282,8 @@ QWidget *BatchToolDialog::buildPages()
     m_scroll->setFrameShape(QFrame::NoFrame);
     auto content = new QWidget;
     auto body = new QVBoxLayout(content);
-    body->setContentsMargins(0, 0, 2, 0);
+    body->setContentsMargins(0, 0, 0, 0);
+    body->setSpacing(10);
 
     m_filePane = new QWidget;
     auto fileLayout = new QVBoxLayout(m_filePane);
@@ -242,6 +333,7 @@ QWidget *BatchToolDialog::buildPages()
 
     m_options = new PageStack;
     m_options->setObjectName("operations");
+    m_options->setFrameShape(QFrame::NoFrame);
     auto page = [this]() {
         auto w = new QWidget;
         auto box = new QVBoxLayout(w);
@@ -390,16 +482,26 @@ QWidget *BatchToolDialog::buildPages()
     });
     connect(m_setValueEdit, &QLineEdit::textChanged, this, &BatchToolDialog::updateActionButtons);
     m_options->addWidget(buildCatalog());
+    m_options->addWidget(buildAudit());
+    m_options->addWidget(buildFileManager());
+    m_options->addWidget(buildOverview());
     body->addWidget(m_options);
     m_scroll->setWidget(content);
     layout->addWidget(m_scroll, 1);
 
-    auto run = new QHBoxLayout;
+    m_runRow = new QWidget;
+    auto run = new QHBoxLayout(m_runRow);
+    run->setContentsMargins(0, 0, 0, 0);
     m_parallelSpin = new QSpinBox;
     m_parallelSpin->setRange(1, 16);
     m_parallelSpin->setValue(4);
-    run->addWidget(new QLabel(tr("Parallel devices:")));
-    run->addWidget(m_parallelSpin);
+    m_parallelControls = new QWidget;
+    m_parallelControls->setObjectName("parallelControls");
+    auto parallel = new QHBoxLayout(m_parallelControls);
+    parallel->setContentsMargins(0, 0, 0, 0);
+    parallel->addWidget(new QLabel(tr("Parallel devices:")));
+    m_parallelSpin->setAccessibleName(tr("Parallel devices:"));
+    parallel->addWidget(m_parallelSpin);
     m_preview = new QLabel;
     m_preview->setObjectName("planCount");
     m_preview->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -408,9 +510,15 @@ QWidget *BatchToolDialog::buildPages()
     m_execute->setMinimumHeight(34);
     run->addWidget(m_preview, 1);
     run->addWidget(m_execute);
-    layout->addLayout(run);
+    layout->addWidget(m_runRow);
+    connect(m_fileTabs, &QTabBar::currentChanged, this, [this](int index) { m_options->setCurrentIndex(index ? Transfer : Files); });
     connect(m_tabs, &QTabBar::currentChanged, this, [this](int index) {
-        m_options->setCurrentIndex(index == 0 ? Transfer : index == 2 ? Settings : m_appTabs->tabData(m_appTabs->currentIndex()).toInt());
+        const int page = index == 0   ? Overview
+                         : index == 2 ? Files
+                         : index == 4 ? Settings
+                         : index == 3 ? Audit
+                                      : m_appTabs->tabData(m_appTabs->currentIndex()).toInt();
+        m_options->setCurrentIndex(page);
     });
     connect(m_appTabs, &QTabBar::currentChanged, this, [this](int index) { m_options->setCurrentIndex(m_appTabs->tabData(index).toInt()); });
     connect(m_options, &QStackedWidget::currentChanged, this, &BatchToolDialog::changePage);
@@ -423,8 +531,9 @@ void BatchToolDialog::changePage()
     const int tab = m_options->currentIndex();
     const bool appPage = tab == Catalog || tab == Install || tab == Packages;
     {
-        QSignalBlocker section(m_tabs), page(m_appTabs);
-        m_tabs->setCurrentIndex(appPage ? 1 : tab == Settings ? 2 : 0);
+        QSignalBlocker section(m_tabs), page(m_appTabs), files(m_fileTabs);
+        m_fileTabs->setCurrentIndex(tab == Transfer ? 1 : 0);
+        m_tabs->setCurrentIndex(appPage ? 1 : tab == Settings ? 4 : tab == Audit ? 3 : tab == Overview ? 0 : 2);
         if (appPage) {
             for (int i = 0; i < m_appTabs->count(); ++i)
                 if (m_appTabs->tabData(i).toInt() == tab)
@@ -432,9 +541,18 @@ void BatchToolDialog::changePage()
         }
     }
     m_appNavigation->setVisible(appPage);
+    m_fileNavigation->setVisible(tab == Transfer || tab == Files);
+    m_fileActions->setVisible(tab == Files);
+    m_runRow->setVisible(tab != Overview && tab != Files && tab != Catalog);
+    m_pickingDevices = false;
+    placeDeviceFilters();
+    compactLayout();
+    if (!m_resultsPreference && m_results.rowCount())
+        m_resultsToggle->setChecked(tab != Audit && tab != Files && tab != Overview && tab != Catalog);
     m_filePane->setVisible(tab == Transfer || tab == Install);
-    m_execute->setVisible(tab != Catalog);
-    m_options->setSizePolicy(QSizePolicy::Expanding, tab == Catalog ? QSizePolicy::Expanding : QSizePolicy::Preferred);
+    m_execute->setVisible(tab != Catalog && tab != Files && tab != Overview);
+    m_options->setSizePolicy(
+        QSizePolicy::Expanding, tab == Catalog || tab == Audit || tab == Files || tab == Overview ? QSizePolicy::Expanding : QSizePolicy::Preferred);
     m_options->updateGeometry();
     m_scroll->verticalScrollBar()->setValue(0);
     m_uninstallKCheck->setVisible(tab == Packages && currentAction() == Action::Uninstall);
@@ -636,6 +754,8 @@ void BatchToolDialog::refreshSettingDesc()
 
 bool BatchToolDialog::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_overview && event->type() == QEvent::Resize)
+        updateOverviewColumns();
     if (watched == m_scroll && event->type() == QEvent::Resize)
         m_setDescLabel->setVisible(m_scroll->height() >= 225);
     return QDialog::eventFilter(watched, event);

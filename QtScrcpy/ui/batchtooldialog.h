@@ -1,10 +1,12 @@
 #pragma once
 
 #include "batchresultmodel.h"
+#include "deviceaudit.h"
 #include "devicebook.h"
 #include "deviceinfoprovider.h"
 #include <QDialog>
 
+class QHBoxLayout;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -27,7 +29,7 @@ public:
     explicit BatchToolDialog(QWidget *parent = nullptr);
     bool isBusy() const
     {
-        return m_scheduler.busy() || m_preparing;
+        return m_scheduler.busy() || m_preparing || m_audit.busy();
     }
     void requestRefresh();
     bool closingAfterCancel() const
@@ -67,6 +69,9 @@ private:
     QWidget *buildResults();
     void changePage();
     void compactLayout();
+    void updateDeviceToggle();
+    bool singlePane() const;
+    void updateOverviewColumns();
     void populateDevices();
     void updateDevices();
     void filterDevices();
@@ -82,8 +87,31 @@ private:
         Install,
         Packages,
         Settings,
-        Catalog
+        Catalog,
+        Audit,
+        Files,
+        Overview
     };
+    class FilePane;
+    FilePane *m_fileManager;
+    QWidget *buildFileManager();
+    void syncFileManager(const QStringList &serials);
+    QWidget *buildOverview();
+    void updateOverview();
+    void placeDeviceFilters();
+    QTableWidget *m_overview = nullptr;
+    QHBoxLayout *m_overviewFilters, *m_groupRow, *m_searchRow;
+    QLabel *m_overviewCount;
+    QLabel *m_overviewEmpty;
+    QPushButton *m_resetFilters;
+    QTabBar *m_fileTabs;
+    QWidget *m_fileNavigation, *m_fileActions;
+    QWidget *m_runRow;
+    class AuditPane;
+    AuditPane *m_auditPane;
+    QWidget *buildAudit();
+    void updateAuditControls();
+    void startAudit();
     class CatalogPane;
     CatalogPane *m_catalog;
     QWidget *buildCatalog();
@@ -127,6 +155,7 @@ private:
     void restoreUiState();
 
     DeviceInfoProvider m_devices;
+    batch::DeviceAudit m_audit;
     DeviceBook m_book;
     struct Snapshot
     {
@@ -161,6 +190,11 @@ private:
     QByteArray m_expandedLayout;
     bool m_resultsPreference = false;
     QWidget *m_devicePane;
+    QWidget *m_parallelControls;
+    bool m_sidebarHidden = false;
+    bool m_pickingDevices = false;
+    int m_selectedCount = 0;
+    int m_hiddenCount = 0;
     QPushButton *m_toggle;
     QLineEdit *m_search;
     QComboBox *m_groupFilter;

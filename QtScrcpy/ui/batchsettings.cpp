@@ -34,6 +34,9 @@ QWidget *BatchToolDialog::buildSettingTools()
     m_settingView->setObjectName("settingComparison");
     m_settingView->setHorizontalHeaderLabels({ tr("Device"), tr("Current value"), tr("Original"), tr("Automatic time"), tr("Clock offset"), tr("Comparison") });
     m_settingView->verticalHeader()->hide();
+    m_settingView->verticalHeader()->setDefaultSectionSize(qMax(34, m_settingView->fontMetrics().height() + 12));
+    m_settingView->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_settingView->setShowGrid(false);
     m_settingView->setAlternatingRowColors(true);
     m_settingView->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_settingView->setEditTriggers(QAbstractItemView::NoEditTriggers);

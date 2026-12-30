@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QLocale>
 
 namespace batch
 {
@@ -54,9 +55,9 @@ namespace batch
             if (r.state == State::Uncertain)
                 return QColor("#f4bc75");
         }
+        const bool localTarget = r.task.action == Action::Push || r.task.action == Action::Install || r.task.action == Action::CheckApk;
         if (role == ExportRole && idx.column() == 1)
-            return r.task.action == Action::Push || r.task.action == Action::Install || r.task.action == Action::CheckApk
-                ? QDir::toNativeSeparators(r.task.target) : r.task.target;
+            return localTarget ? QDir::toNativeSeparators(r.task.target) : r.task.target;
         if (role == ExportRole && idx.column() == 4 && !r.history.isEmpty()) {
             const auto &last = r.history.last();
             if (last.state == r.state && !last.output.isEmpty() && last.output != r.detail)
@@ -68,8 +69,7 @@ namespace batch
         case 0:
             return r.task.serial;
         case 1:
-            return r.task.action == Action::Push || r.task.action == Action::Install || r.task.action == Action::CheckApk
-                ? QFileInfo(r.task.target).fileName() : r.task.target;
+            return localTarget ? QFileInfo(r.task.target).fileName() : r.task.target;
         case 2:
             return actionName(r.task.action);
         case 3:
@@ -127,6 +127,20 @@ namespace batch
         a.state = State::Running;
         r.history.append(a);
         changed(row);
+    }
+
+    void ResultModel::transferProgress(quint64 id, qint64 bytes, qint64 total, int filesDone, int filesTotal)
+    {
+        const int row = rowFor(id);
+        if (row < 0 || m_rows[row].state != State::Running)
+            return;
+        const auto percent = total ? int(100.0 * bytes / total) : filesDone == filesTotal ? 100 : 0;
+        m_rows[row].detail = QString("%1%  ·  %2 / %3  ·  %4/%5")
+                                 .arg(percent)
+                                 .arg(QLocale().formattedDataSize(bytes), QLocale().formattedDataSize(total))
+                                 .arg(filesDone)
+                                 .arg(filesTotal);
+        emit dataChanged(index(row, 4), index(row, 4));
     }
 
     void ResultModel::settle(quint64 id, State state, const QString &detail, const QString &output)

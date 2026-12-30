@@ -1,4 +1,5 @@
 #include "batchtask.h"
+#include "filetransfer.h"
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -18,6 +19,16 @@ namespace batch
         switch (action) {
         case Action::Push:
             return batchText("Push");
+        case Action::Upload:
+            return batchText("Upload");
+        case Action::Download:
+            return batchText("Download");
+        case Action::Remove:
+            return batchText("Delete from device");
+        case Action::Rename:
+            return batchText("Rename on device");
+        case Action::MakeDirectory:
+            return batchText("New folder");
         case Action::Install:
             return batchText("Install");
         case Action::CheckApk:
@@ -72,6 +83,10 @@ namespace batch
         switch (action) {
         case Action::Push:
             return directory;
+        case Action::Upload:
+        case Action::Download:
+        case Action::Rename:
+            return "→ " + directory;
         case Action::Install:
             if (smartInstall)
                 return batchText("Smart install") + " · " + apk.description() + " " + flags.join(' ');
@@ -91,6 +106,8 @@ namespace batch
 
     bool Task::needsConfirmation() const
     {
+        if (isFileJob())
+            return action == Action::Remove || action == Action::Rename || action == Action::Upload;
         if (action == Action::Install)
             return flags.contains("-d") || flags.contains("-g");
         return action != Action::Push && action != Action::CheckApk && action != Action::ReadSetting;
@@ -101,6 +118,8 @@ namespace batch
         static const QRegularExpression control("[\\x00-\\x1f\\x7f]");
         if (control.match(target).hasMatch() || target.isEmpty())
             return batchText("Invalid target");
+        if (isFileJob())
+            return files::validate(*this);
         if (action == Action::Push || action == Action::Install || action == Action::CheckApk) {
             const QFileInfo f(target);
             if (!f.exists() || !f.isReadable())
@@ -206,7 +225,12 @@ namespace batch
             emit finished(State::Failed, reason, {}, false, false);
             return;
         }
-        if (m_task.isSetting())
+        if (m_task.isFileJob()) {
+            m_file = new FileJob(m_task, this);
+            connect(m_file, &FileJob::transferred, this, &Executor::transferred);
+            connect(m_file, &FileJob::finished, this, &Executor::finished);
+            m_file->start();
+        } else if (m_task.isSetting())
             runSetting(Step::Read);
         else if (m_task.smartInstall || m_task.action == Action::CheckApk)
             checkVersion(false);
@@ -217,6 +241,8 @@ namespace batch
     void Executor::cancel()
     {
         m_cancel = true;
+        if (m_file)
+            m_file->cancel();
         if (m_process)
             m_process->cancel();
     }
@@ -434,7 +460,6 @@ namespace batch
 
     void Scheduler::skip(const QString &serial, State state, const QString &detail)
     {
-        m_ready.removeAll(serial);
         auto remaining = m_queues.take(serial);
         for (const auto &task : remaining)
             settle(task, state, detail);
@@ -449,6 +474,7 @@ namespace batch
             const Task task = m_queues[serial].dequeue();
             auto exec = new Executor(task, this);
             m_active.insert(serial, exec);
+            connect(exec, &Executor::transferred, this, &Scheduler::transferred);
             connect(
                 exec, &Executor::finished, this, [this, exec, serial](State state, const QString &detail, const QString &output, bool offline, bool missing) {
                     if (m_active.value(serial) != exec)
@@ -459,6 +485,7 @@ namespace batch
                         emit settingObserved(exec->task(), exec->settingReport());
                     settle(exec->task(), state, detail, output);
                     if (missing) {
+                        m_ready.clear();
                         const auto keys = m_queues.keys();
                         for (const auto &key : keys)
                             skip(key, State::Failed, detail);
@@ -486,6 +513,7 @@ namespace batch
         if (!m_running || m_cancel)
             return;
         m_cancel = true;
+        m_ready.clear();
         const auto keys = m_queues.keys();
         for (const auto &key : keys)
             skip(key, State::Canceled, batchText("Not dispatched"));

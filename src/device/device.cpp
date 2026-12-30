@@ -390,6 +390,8 @@ bool Device::connectDevice()
 
     // fix: macos cant recv finished signel, timer is ok
     QTimer::singleShot(0, this, [this]() {
+        if (!m_server)
+            return;
         m_startTimeCount.start();
         // max size support 480p 720p 1080p 设备原生分辨率
         // support wireless connect, example:

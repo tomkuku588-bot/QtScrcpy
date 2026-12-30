@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QSize>
+#include <QTimer>
 
 #include "../../../include/QtScrcpyCoreDef.h"
 #include "adbprocess.h"
@@ -21,6 +22,7 @@ class Server : public QObject
         SSS_ENABLE_TUNNEL_REVERSE,
         SSS_ENABLE_TUNNEL_FORWARD,
         SSS_EXECUTE_SERVER,
+        SSS_CONNECTING,
         SSS_RUNNING,
     };
 
@@ -80,44 +82,32 @@ signals:
     void serverStarted(bool success, const QString &deviceName = "", const QSize &size = QSize());
     void serverStoped();
 
-private slots:
-    void onWorkProcessResult(qsc::AdbProcess::ADB_EXEC_RESULT processResult);
-
-protected:
-    void timerEvent(QTimerEvent *event);
-
 private:
-    bool pushServer();
-    bool enableTunnelReverse();
-    bool disableTunnelReverse();
-    bool enableTunnelForward();
-    bool disableTunnelForward();
-    bool execute();
-    bool connectTo();
-    bool startServerByStep();
-    bool readInfo(VideoSocket *videoSocket, QString &deviceName, QSize &size);
-    void startAcceptTimeoutTimer();
-    void stopAcceptTimeoutTimer();
-    void startConnectTimeoutTimer();
-    void stopConnectTimeoutTimer();
-    void onConnectTimer();
+    void pushServer();
+    void enableTunnel();
+    void disableTunnel();
+    QString socketName() const;
+    void execute();
+    qsc::AdbProcess *beginCommand(SERVER_START_STEP step);
+    void onWorkProcessResult(qsc::AdbProcess::ADB_EXEC_RESULT result);
+    void onTimeout();
+    void fail(const QString &reason, bool retryable = true);
+    void acceptConnection();
+    void probeForward();
+    void watchSocket(QTcpSocket *socket);
+    void finishHandshake();
 
-private:
-    qsc::AdbProcess m_workProcess;
-    qsc::AdbProcess m_serverProcess;
-    TcpServer m_serverSocket; // only used if !tunnel_forward
-    QPointer<VideoSocket> m_videoSocket = Q_NULLPTR;
-    QPointer<QTcpSocket> m_controlSocket = Q_NULLPTR;
+    qsc::AdbProcess *m_process = nullptr;
+    TcpServer m_serverSocket;
+    QPointer<VideoSocket> m_videoSocket;
+    QPointer<QTcpSocket> m_controlSocket;
+    QTimer m_deadline;
+    QTimer m_probeTimer;
+    QTimer m_retryTimer;
     bool m_tunnelEnabled = false;
-    bool m_tunnelForward = false; // use "adb forward" instead of "adb reverse"
-    int m_acceptTimeoutTimer = 0;
-    int m_connectTimeoutTimer = 0;
-    quint32 m_connectCount = 0;
-    quint32 m_restartCount = 0;
-    QString m_deviceName = "";
-    QSize m_deviceSize = QSize();
+    bool m_tunnelForward = false;
+    bool m_retried = false;
     ServerParams m_params;
-
     SERVER_START_STEP m_serverStartStep = SSS_NULL;
 };
 

@@ -11,10 +11,7 @@ public:
     virtual ~TcpServer();
 
 protected:
-    virtual void incomingConnection(qintptr handle);
-
-private:
-    bool m_isVideoSocket = true;
+    void incomingConnection(qintptr handle) override;
 };
 
 #endif // TCPSERVER_H

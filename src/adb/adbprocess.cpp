@@ -21,7 +21,7 @@ AdbProcess::AdbProcess(QObject *parent)
 AdbProcess::~AdbProcess()
 {
     if (m_adbImpl->isRuning()) {
-        m_adbImpl->kill();
+        m_adbImpl->cancel();
     }
     delete m_adbImpl;
 }
@@ -48,7 +48,7 @@ void AdbProcess::setShowTouchesEnabled(const QString &serial, bool enabled)
 
 void AdbProcess::kill()
 {
-    m_adbImpl->kill();
+    m_adbImpl->cancel();
 }
 
 QStringList AdbProcess::arguments()

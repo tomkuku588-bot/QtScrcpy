@@ -25,13 +25,10 @@ protected slots:
     void onDeviceDisconnected(QString serial);
 
 private:
-    quint16 getFreePort();
     void removeDevice(const QString& serial);
 
 private:
     QMap<QString, QPointer<IDevice>> m_devices;
-    quint16 m_localPortStart = 27183;
-    QString m_script;
 };
 
 }

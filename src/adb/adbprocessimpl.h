@@ -20,6 +20,7 @@ public:
     void install(const QString &serial, const QString &local);
     void removePath(const QString &serial, const QString &path);
     bool isRuning();
+    void cancel();
     void setShowTouchesEnabled(const QString &serial, bool enabled);
     QStringList getDevicesSerialFromStdOut();
     QString getDeviceIPFromStdOut();
@@ -38,5 +39,6 @@ private:
 private:
     QString m_standardOutput = "";
     QString m_errorOutput = "";
+    bool m_canceled = false;
     static QString s_adbPath;
 };

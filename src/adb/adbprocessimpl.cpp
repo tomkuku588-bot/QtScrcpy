@@ -71,6 +71,8 @@ void AdbProcessImpl::initSignals()
     });
 
     connect(this, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (m_canceled && error == QProcess::Crashed)
+            return; // An intentional stop still delivers finished().
         if (QProcess::FailedToStart == error) {
             emit adbProcessImplResult(qsc::AdbProcess::AER_ERROR_MISSING_BINARY);
         } else {
@@ -97,6 +99,7 @@ void AdbProcessImpl::initSignals()
 
 void AdbProcessImpl::execute(const QString &serial, const QStringList &args)
 {
+    m_canceled = false;
     m_standardOutput = "";
     m_errorOutput = "";
     QStringList adbArgs;
@@ -106,6 +109,12 @@ void AdbProcessImpl::execute(const QString &serial, const QStringList &args)
     adbArgs << args;
     qDebug() << getAdbPath() << adbArgs.join(" ");
     start(getAdbPath(), adbArgs);
+}
+
+void AdbProcessImpl::cancel()
+{
+    m_canceled = true;
+    kill();
 }
 
 bool AdbProcessImpl::isRuning()

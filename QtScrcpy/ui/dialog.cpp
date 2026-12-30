@@ -21,6 +21,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QStyledItemDelegate>
 #include <QSpinBox>
@@ -130,8 +131,13 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
         const int index = ui->serialBox->findText(serial);
         if (index < 0)
             return;
-        if (auto item = ui->connectedPhoneList->item(index))
-            item->setText(name + "-" + serial);
+        for (int i = 0; i < ui->connectedPhoneList->count(); ++i) {
+            auto *item = ui->connectedPhoneList->item(i);
+            if (item->data(Qt::UserRole).toString() == serial) {
+                item->setText(name + "-" + serial);
+                break;
+            }
+        }
         if (index == ui->serialBox->currentIndex())
             ui->userNameEdt->setText(name);
     });
@@ -164,13 +170,7 @@ Dialog::Dialog(QWidget *parent) : QWidget(parent), ui(new Ui::Widget)
         case qsc::AdbProcess::AER_SUCCESS_EXEC:
             //log = m_adb.getStdOut();
             if (args.contains("devices")) {
-                QStringList devices = m_adb.getDevicesSerialFromStdOut();
-                ui->serialBox->clear();
-                ui->connectedPhoneList->clear();
-                for (auto &item : devices) {
-                    ui->serialBox->addItem(item);
-                    ui->connectedPhoneList->addItem(Config::getInstance().getNickName(item) + "-" + item);
-                }
+                refreshDeviceList(m_adb.getDevicesSerialFromStdOut());
             } else if (((args.contains("show") || args.contains("ifconfig")) && args.contains("wlan0")) || args.contains("ip -o a")) {
                 const QString ip = args.contains("ip -o a") ? m_adb.getDeviceIPByIpFromStdOut() : m_adb.getDeviceIPFromStdOut();
                 if (ip.isEmpty()) {
@@ -221,7 +221,7 @@ Dialog::~Dialog()
     qDebug() << "~Dialog()";
     delete m_batchDialog.data();
     updateBootConfig(false);
-    qsc::IDeviceManage::getInstance().disconnectAllDevice();
+    on_stopAllServerBtn_clicked();
     delete ui;
 }
 
@@ -820,6 +820,36 @@ void Dialog::on_updateDevice_clicked()
     m_adb.execute("", QStringList() << "devices");
 }
 
+void Dialog::refreshDeviceList(const QStringList &serials)
+{
+    auto *box = ui->serialBox;
+    auto *list = ui->connectedPhoneList;
+    bool unchanged = box->count() == serials.size();
+    for (int i = 0; unchanged && i < box->count(); ++i)
+        unchanged = box->itemText(i) == serials.at(i);
+    if (unchanged)
+        return;
+
+    const QString active = box->currentText();
+    const QString selected = list->currentItem() ? list->currentItem()->data(Qt::UserRole).toString() : QString();
+    {
+        const QSignalBlocker blocker(box);
+        box->clear();
+        list->clear();
+        for (const QString &serial : serials) {
+            box->addItem(serial);
+            auto *item = new QListWidgetItem(Config::getInstance().getNickName(serial) + "-" + serial, list);
+            item->setData(Qt::UserRole, serial);
+            if (serial == selected)
+                list->setCurrentItem(item);
+        }
+        const int index = serials.indexOf(active);
+        if (index >= 0)
+            box->setCurrentIndex(index);
+    }
+    on_serialBox_currentIndexChanged(box->currentIndex());
+}
+
 void Dialog::updateVideoSourceUi()
 {
     const bool camera = ui->videoSourceBox->currentIndex() == qsc::VIDEO_SOURCE_CAMERA;
@@ -845,12 +875,26 @@ void Dialog::on_videoSourceBox_currentIndexChanged(int)
 
 void Dialog::on_startServerBtn_clicked()
 {
-    outLog("start server...", false);
+    startServer(ui->serialBox->currentText().trimmed());
+}
+
+void Dialog::startServer(const QString &serial)
+{
+    if (serial.isEmpty()) {
+        outLog(tr("no device"));
+        return;
+    }
+    auto device = qsc::IDeviceManage::getInstance().getDevice(serial);
+    if (m_versionChecks.contains(serial) || device) {
+        outLog(device && device->getUserData() ? tr("%1 is already connected.").arg(serial)
+                                               : tr("Already connecting to %1.").arg(serial));
+        return;
+    }
 
     // this is ok that "original" toUshort is 0
     quint16 videoSize = ui->maxSizeBox->currentText().trimmed().toUShort();
     qsc::DeviceParams params;
-    params.serial = ui->serialBox->currentText().trimmed();
+    params.serial = serial;
     params.maxSize = videoSize;
     params.bitRate = getBitRate();
     // on devices with Android >= 10, the capture frame rate can be limited
@@ -909,7 +953,7 @@ void Dialog::on_startServerBtn_clicked()
         params.codecOptions = Config::getInstance().getCodecOptions();
         params.codecName = Config::getInstance().getCodecName();
     }
-    params.scid = QRandomGenerator::global()->bounded(1, 10000) & 0x7FFFFFFF;
+    params.scid = QRandomGenerator::global()->bounded(1, 0x7fffffff);
     params.decodeMode = ui->decodeModeBox->currentIndex();
     // Disabled widgets may remain checked from persisted settings. Advanced
     // display options are not valid for camera capture, so never copy them
@@ -951,33 +995,71 @@ void Dialog::on_startServerBtn_clicked()
     }
 
     const bool needsVirtualDisplayCheck = !params.newDisplay.isEmpty();
+    outLog(tr("Connecting to %1…").arg(serial), false);
     if (!camera && !needsVirtualDisplayCheck) {
-        qsc::IDeviceManage::getInstance().connectDevice(params);
+        connectDevice(params);
         return;
     }
 
     auto *versionAdb = new qsc::AdbProcess(this);
+    m_versionChecks.insert(serial, versionAdb);
+    updateStartButton();
+    QTimer::singleShot(10000, versionAdb, [this, serial, versionAdb]() {
+        if (m_versionChecks.value(serial) != versionAdb)
+            return;
+        cancelVersionCheck(serial);
+        outLog(tr("Android version check timed out for %1.").arg(serial));
+    });
     connect(versionAdb, &qsc::AdbProcess::adbProcessResult, this,
             [this, versionAdb, camera, params](qsc::AdbProcess::ADB_EXEC_RESULT result) {
+        if (result == qsc::AdbProcess::AER_SUCCESS_START)
+            return;
+        m_versionChecks.remove(params.serial);
+        versionAdb->disconnect(this);
+        versionAdb->deleteLater();
         if (result == qsc::AdbProcess::AER_SUCCESS_EXEC) {
             bool ok = false;
             const int sdk = versionAdb->getStdOut().trimmed().toInt(&ok);
             const int minimumSdk = camera ? 31 : 29;
             if (ok && sdk >= minimumSdk) {
-                qsc::IDeviceManage::getInstance().connectDevice(params);
+                connectDevice(params);
+                return;
             } else {
                 outLog(camera ? tr("camera preview requires Android 12 or later")
                               : tr("virtual display requires Android 10 or later"));
             }
-            versionAdb->deleteLater();
-        } else if (result == qsc::AdbProcess::AER_ERROR_EXEC
-                   || result == qsc::AdbProcess::AER_ERROR_START
-                   || result == qsc::AdbProcess::AER_ERROR_MISSING_BINARY) {
-            outLog(tr("could not verify Android version for camera preview"));
-            versionAdb->deleteLater();
+        } else {
+            outLog(tr("Could not verify the Android version on %1.").arg(params.serial));
         }
+        updateStartButton();
     });
     versionAdb->execute(params.serial, QStringList() << "shell" << "getprop" << "ro.build.version.sdk");
+}
+
+void Dialog::connectDevice(const qsc::DeviceParams &params)
+{
+    if (!qsc::IDeviceManage::getInstance().connectDevice(params))
+        outLog(tr("Could not start the connection to %1. Check the display and recording settings.").arg(params.serial));
+    updateStartButton();
+}
+
+void Dialog::cancelVersionCheck(const QString &serial)
+{
+    if (auto *check = m_versionChecks.take(serial)) {
+        check->disconnect(this);
+        check->kill();
+        check->deleteLater();
+        updateStartButton();
+    }
+}
+
+void Dialog::updateStartButton()
+{
+    const QString serial = ui->serialBox->currentText();
+    auto device = qsc::IDeviceManage::getInstance().getDevice(serial);
+    const bool connecting = m_versionChecks.contains(serial) || (device && !device->getUserData());
+    ui->startServerBtn->setText(connecting ? tr("Connecting…") : QCoreApplication::translate("Widget", "start server"));
+    ui->startServerBtn->setEnabled(!connecting);
 }
 
 void Dialog::on_refreshCameraBtn_clicked()
@@ -1146,9 +1228,11 @@ void Dialog::refreshApps()
 
 void Dialog::on_stopServerBtn_clicked()
 {
-    if (qsc::IDeviceManage::getInstance().disconnectDevice(ui->serialBox->currentText().trimmed())) {
-        outLog("stop server");
-    }
+    const QString serial = ui->serialBox->currentText().trimmed();
+    cancelVersionCheck(serial);
+    if (qsc::IDeviceManage::getInstance().disconnectDevice(serial))
+        outLog(tr("Stopped %1.").arg(serial));
+    updateStartButton();
 }
 
 void Dialog::on_wirelessConnectBtn_clicked()
@@ -1280,12 +1364,15 @@ void Dialog::onDeviceConnected(bool success, const QString &serial, const QStrin
 {
     Q_UNUSED(deviceName);
     if (!success) {
+        outLog(tr("Connection to %1 failed. See the preceding log for details.").arg(serial));
+        updateStartButton();
         return;
     }
     auto videoForm = new VideoForm(ui->framelessCheck->isChecked(), Config::getInstance().getSkin(), ui->showToolbar->isChecked(), ui->decodeModeBox->currentIndex());
     videoForm->setSerial(serial);
 
     qsc::IDeviceManage::getInstance().getDevice(serial)->setUserData(static_cast<void*>(videoForm));
+    updateStartButton();
     qsc::IDeviceManage::getInstance().getDevice(serial)->registerDeviceObserver(videoForm);
 
 
@@ -1383,7 +1470,11 @@ void Dialog::on_clearOut_clicked()
 
 void Dialog::on_stopAllServerBtn_clicked()
 {
+    const auto pending = m_versionChecks.keys();
+    for (const auto &serial : pending)
+        cancelVersionCheck(serial);
     qsc::IDeviceManage::getInstance().disconnectAllDevice();
+    updateStartButton();
 }
 
 void Dialog::on_refreshGameScriptBtn_clicked()
@@ -1512,9 +1603,14 @@ void Dialog::on_wifiConnectBtn_clicked()
 
 void Dialog::on_connectedPhoneList_itemDoubleClicked(QListWidgetItem *item)
 {
-    Q_UNUSED(item);
-    ui->serialBox->setCurrentIndex(ui->connectedPhoneList->currentRow());
-    on_startServerBtn_clicked();
+    if (!item)
+        return;
+    const QString serial = item->data(Qt::UserRole).toString();
+    const int index = ui->serialBox->findText(serial);
+    if (index < 0)
+        return;
+    ui->serialBox->setCurrentIndex(index);
+    startServer(serial);
 }
 
 void Dialog::on_updateNameBtn_clicked()
@@ -1543,9 +1639,10 @@ void Dialog::on_useSingleModeCheck_clicked()
     adjustSize();
 }
 
-void Dialog::on_serialBox_currentIndexChanged(const QString &arg1)
+void Dialog::on_serialBox_currentIndexChanged(int index)
 {
-    ui->userNameEdt->setText(Config::getInstance().getNickName(arg1));
+    ui->userNameEdt->setText(Config::getInstance().getNickName(ui->serialBox->itemText(index)));
+    updateStartButton();
 }
 
 quint32 Dialog::getBitRate()

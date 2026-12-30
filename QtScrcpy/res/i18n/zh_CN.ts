@@ -2,7 +2,130 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
 <context>
+    <name>Server</name>
+    <message>
+        <source>Pushing scrcpy-server…</source>
+        <translation>正在推送投屏服务…</translation>
+    </message>
+    <message>
+        <source>Cannot listen locally. %1</source>
+        <translation>无法监听本地端口。%1</translation>
+    </message>
+    <message>
+        <source>Setting up adb reverse on port %1.</source>
+        <translation>正在建立反向连接，本地端口 %1。</translation>
+    </message>
+    <message>
+        <source>Setting up adb forward…</source>
+        <translation>正在建立正向连接…</translation>
+    </message>
+    <message>
+        <source>Retrying once with adb forward.</source>
+        <translation>切换到正向连接，重试一次。</translation>
+    </message>
+    <message>
+        <source>Retrying the connection once.</source>
+        <translation>正在重试连接，仅重试一次。</translation>
+    </message>
+    <message>
+        <source>Timed out pushing scrcpy-server.</source>
+        <translation>推送投屏服务超时。</translation>
+    </message>
+    <message>
+        <source>Timed out setting up the ADB tunnel.</source>
+        <translation>建立 ADB 隧道超时。</translation>
+    </message>
+    <message>
+        <source>Timed out starting adb shell.</source>
+        <translation>启动 adb shell 超时。</translation>
+    </message>
+    <message>
+        <source>Forward handshake timed out after 10 s.</source>
+        <translation>正向连接握手超时，已等待 10 秒。</translation>
+    </message>
+    <message>
+        <source>Reverse handshake timed out after 5 s.</source>
+        <translation>反向连接握手超时，已等待 5 秒。</translation>
+    </message>
+    <message>
+        <source>Waiting for video and control on port %1.</source>
+        <translation>等待视频和控制通道就绪，端口 %1。</translation>
+    </message>
+    <message>
+        <source>Could not start ADB. Check the executable path.</source>
+        <translation>无法启动 ADB，请检查可执行文件路径。</translation>
+    </message>
+    <message>
+        <source>Failed to push scrcpy-server.</source>
+        <translation>推送投屏服务失败。</translation>
+    </message>
+    <message>
+        <source>adb forward failed.</source>
+        <translation>建立 ADB 正向连接失败。</translation>
+    </message>
+    <message>
+        <source>adb reverse failed.</source>
+        <translation>建立 ADB 反向连接失败。</translation>
+    </message>
+    <message>
+        <source>ADB did not return a valid forwarding port.</source>
+        <translation>ADB 未返回有效的转发端口。</translation>
+    </message>
+    <message>
+        <source>The device server exited before the handshake completed.</source>
+        <translation>握手完成前，设备端投屏服务已退出。</translation>
+    </message>
+    <message>
+        <source>A socket closed during the handshake.</source>
+        <translation>握手过程中连接已断开。</translation>
+    </message>
+    <message>
+        <source>Unexpected response from the video socket.</source>
+        <translation>视频通道返回了异常数据。</translation>
+    </message>
+    <message>
+        <source>Invalid video dimensions in the device response.</source>
+        <translation>设备返回的视频尺寸无效。</translation>
+    </message>
+</context>
+<context>
     <name>Dialog</name>
+    <message>
+        <source>%1 is already connected.</source>
+        <translation>%1 已连接。</translation>
+    </message>
+    <message>
+        <source>Already connecting to %1.</source>
+        <translation>正在连接 %1，请勿重复启动。</translation>
+    </message>
+    <message>
+        <source>Connecting to %1…</source>
+        <translation>正在连接 %1…</translation>
+    </message>
+    <message>
+        <source>Android version check timed out for %1.</source>
+        <translation>检查 %1 的 Android 版本超时。</translation>
+    </message>
+    <message>
+        <source>Could not verify the Android version on %1.</source>
+        <translation>无法获取 %1 的 Android 版本。</translation>
+    </message>
+    <message>
+        <source>Could not start the connection to %1. Check the display and recording settings.</source>
+        <translation>无法连接 %1，请检查显示与录制设置。</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>连接中…</translation>
+    </message>
+    <message>
+        <source>Stopped %1.</source>
+        <translation>已停止连接 %1。</translation>
+    </message>
+    <message>
+        <source>Connection to %1 failed. See the preceding log for details.</source>
+        <translation>连接 %1 失败，请查看上方的错误信息。</translation>
+    </message>
     <message>
         <source>Could not read the device IP address. Check its Wi-Fi connection.</source>
         <translation>未获取到设备 IP 地址，请检查设备的 Wi-Fi 连接。</translation>

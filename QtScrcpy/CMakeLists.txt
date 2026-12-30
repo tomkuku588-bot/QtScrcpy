@@ -418,3 +418,24 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     ${LINK_LIBS}
     QtScrcpyCore
 )
+
+if(QTSCRCPY_BUILD_CONNECTION_TESTS)
+    find_package(Qt${QT_DESIRED_VERSION} REQUIRED COMPONENTS Test)
+    set(test_sources ${QC_PROJECT_SOURCES})
+    list(REMOVE_ITEM test_sources main.cpp ${QC_PLANTFORM_SOURCES})
+    add_executable(connection_tests ../tests/connection/test_connection.cpp ${test_sources})
+    target_include_directories(connection_tests PRIVATE fontawesome util uibase ui batch lan render QtScrcpyCore/src/device/server)
+    target_link_libraries(connection_tests PRIVATE ${LINK_LIBS} QtScrcpyCore Qt${QT_DESIRED_VERSION}::Test)
+    if(WIN32)
+        foreach(component Core Gui Widgets Test Network Multimedia)
+            add_custom_command(TARGET connection_tests POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:Qt${QT_DESIRED_VERSION}::${component}>" "$<TARGET_FILE_DIR:connection_tests>")
+        endforeach()
+        foreach(lib avcodec-58 avformat-58 avutil-56 swscale-5 swresample-3)
+            add_custom_command(TARGET connection_tests POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${QSC_BIN_OUTPUT_PATH}/${lib}.dll" "$<TARGET_FILE_DIR:connection_tests>")
+        endforeach()
+    endif()
+    add_test(NAME connection COMMAND connection_tests -o connection-results.txt,txt)
+    set_tests_properties(connection PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+endif()

@@ -2,6 +2,7 @@
 #define DIALOG_H
 
 #include <QWidget>
+#include <QHash>
 #include <QPointer>
 #include <QMessageBox>
 #include <QMenu>
@@ -68,7 +69,7 @@ private slots:
     void on_connectedPhoneList_itemDoubleClicked(QListWidgetItem *item);
     void on_updateNameBtn_clicked();
     void on_useSingleModeCheck_clicked();
-    void on_serialBox_currentIndexChanged(const QString &arg1);
+    void on_serialBox_currentIndexChanged(int index);
 
     void on_startAudioBtn_clicked();
 
@@ -90,6 +91,11 @@ private slots:
     void showIpEditMenu(const QPoint &pos);
 
 private:
+    void refreshDeviceList(const QStringList &serials);
+    void startServer(const QString &serial);
+    void connectDevice(const qsc::DeviceParams &params);
+    void updateStartButton();
+    void cancelVersionCheck(const QString &serial);
     bool checkAdbRun();
     void initUI();
     void updateBootConfig(bool toView = true);
@@ -122,6 +128,7 @@ protected:
 private:
     Ui::Widget *ui;
     qsc::AdbProcess m_adb;
+    QHash<QString, qsc::AdbProcess *> m_versionChecks;
     QSystemTrayIcon *m_hideIcon;
     QGroupBox *m_advancedDisplayGroup = nullptr;
     QComboBox *m_configLanguageBox = nullptr;

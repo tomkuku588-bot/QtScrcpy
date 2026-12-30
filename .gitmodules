@@ -1,3 +1,4 @@
 [submodule "QtScrcpy/QtScrcpyCore"]
 	path = QtScrcpy/QtScrcpyCore
-	url = git@github.com:barry-ran/QtScrcpyCore.git
+	url = ../QtScrcpy.git
+	branch = qtscrcpy-core
